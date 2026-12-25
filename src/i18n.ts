@@ -6,7 +6,7 @@ const T = {
   retry: ['Poskusi znova', 'Riprova', 'Try again'],
   startWalk: ['Začni sprehod', 'Inizia a piedi', 'Start walking'],
   startTour: ['Ogled s taksijem', 'Tour in taxi', 'Taxi tour'],
-  helpKeys: ['Hodi s tipkami W A S D, glej okoli z vlečenjem miške, teci s Shift. V taksiju tipka V menja pogled.', 'Cammina con W A S D, guarda trascinando il mouse, corri con Maiusc. In taxi V cambia vista.', 'Walk with W A S D, drag the mouse to look, hold Shift to run. In the taxi, V changes the view.'],
+  helpKeys: ['Hodi s tipkami W A S D, glej okoli z vlečenjem miške, teci s Shift. Tipka M odpre meni, V v taksiju menja kamero, F je prosta kamera.', 'Cammina con W A S D, guarda trascinando il mouse, corri con Maiusc. M apre il menu, V in taxi cambia vista, F è la camera libera.', 'Walk with W A S D, drag the mouse to look, hold Shift to run. M opens the menu; V changes the camera in the taxi, F is the free camera.'],
   helpTouch: ['Levi palec hodi, desni gleda okoli.', 'Pollice sinistro per camminare, destro per guardare.', 'Left thumb walks, right thumb looks around.'],
   places: ['Kraji', 'Luoghi', 'Places'], map: ['Zemljevid', 'Mappa', 'Map'], close: ['Zapri', 'Chiudi', 'Close'],
   search: ['Išči kraj ali postajo', 'Cerca un luogo o una fermata', 'Search places and stops'],
@@ -25,6 +25,13 @@ const T = {
   clouds: ['Oblaki', 'Nuvole', 'Clouds'], rain: ['Dež', 'Pioggia', 'Rain'], fog: ['Megla', 'Nebbia', 'Fog'], now: ['Zdaj v Gorici', 'Adesso a Gorizia', 'Now in Gorica'],
   turnLeft: ['Zavij levo', 'Gira a sinistra', 'Turn left'], turnRight: ['Zavij desno', 'Gira a destra', 'Turn right'], bearLeft: ['Drži se levo', 'Tieni la sinistra', 'Keep left'], bearRight: ['Drži se desno', 'Tieni la destra', 'Keep right'], arrive: ['Cilj', 'Destinazione', 'Destination'], straight: ['Naravnost', 'Dritto', 'Straight on'],
   zoomIn: ['Približaj', 'Ingrandisci', 'Zoom in'], zoomOut: ['Oddalji', 'Riduci', 'Zoom out'], tilt: ['3D ali 2D', '3D o 2D', '3D or 2D'], northUp: ['Sever zgoraj ali po smeri', 'Nord in alto o direzione', 'North up or heading up'], more: ['Več', 'Altro', 'More'], camera: ['Kamera (V)', 'Vista (V)', 'Camera (V)'],
+  fly: ['Prosta kamera', 'Camera libera', 'Free camera'], land: ['Pristani tukaj', 'Atterra qui', 'Land here'],
+  routeHelp: ['Tapni kjerkoli na cesto ali kraj.', 'Tocca una strada o un luogo qualsiasi.', 'Tap any road or place.'], from: ['Od', 'Da', 'From'], to: ['Do', 'A', 'To'], myPlace: ['Kjer sem', 'Dove sono', 'Where I am'], pick: ['Izberi na zemljevidu', 'Scegli sulla mappa', 'Choose on the map'], drive: ['Pelji', 'Parti', 'Drive'], about: ['O kraju', 'Info', 'About'], road: ['Cesta', 'Strada', 'Road'], roads: ['Taksi od A do B', 'Taxi da A a B', 'Taxi from A to B'],
+  menu: ['Meni', 'Menu', 'Menu'], season: ['Letni čas', 'Stagione', 'Season'], summer: ['Poletje', 'Estate', 'Summer'], autumn: ['Jesen', 'Autunno', 'Autumn'], winter: ['Zima', 'Inverno', 'Winter'], era: ['Meja na Trgu Evrope', 'Il confine in Piazza Transalpina', 'The border on Europe Square'], eraNow: ['Danes', 'Oggi', 'Today'],
+  wind: ['Veter', 'Vento', 'Wind'], auto: ['Vreme se spreminja', 'Il tempo cambia', 'Changing weather'], noWeather: ['Vremena ni bilo mogoče dobiti.', 'Meteo non disponibile.', 'The weather could not be fetched.'],
+  departures: ['Naslednji odhodi', 'Prossime partenze', 'Next departures'], noBus: ['Danes ni več odhodov.', 'Oggi non ci sono altre partenze.', 'No more departures today.'], noBusData: ['Voznega reda ni bilo mogoče dobiti.', 'Orario non disponibile.', 'The timetable could not be fetched.'],
+  enter_bazen: ['Vstopi v bazen', 'Entra in piscina', 'Into the pool'], enter_perla: ['V bar hotela Perla', 'Nel bar del Perla', 'Into the Perla lounge'], enter_park: ['V restavracijo hotela Park', 'Nel ristorante del Park', 'Into the Park restaurant'], goOut: ['Ven', 'Esci', 'Go outside'], toRoom: ['V hotelsko sobo', 'In camera', 'Up to the room'], toLounge: ['Dol v bar', 'Giù al bar', 'Down to the lounge'], toRestaurant: ['Dol v restavracijo', 'Giù al ristorante', 'Down to the restaurant'],
+  enterEda: ['V stanovanje', "Nell'appartamento", 'Into the apartment'], lift: ['Dvigalo', 'Ascensore', 'Lift'], liftUp: ['Dvigalo do stanovanja, 14. nadstropje', "Ascensore per l'appartamento, 14° piano", 'Lift to the apartment, 14th floor'], liftDown: ['Dvigalo v pritličje', 'Ascensore al piano terra', 'Lift to the ground floor'],
   credit: ['Podatki', 'Dati', 'Data'],
 } as const;
 export type Key = keyof typeof T;

@@ -3,7 +3,7 @@ export interface Building { k: number; b: number; t: number; r: string; w: strin
 export interface Area { k: string; p: number[]; h: number[][] }
 export interface Stop { x: number; z: number; n: string; s: number; l: [string, string][]; lat: number; lon: number }
 export interface Place {
-  id: string; cat: 'sight' | 'business' | 'stop'; name: string; x: number; z: number; lat: number; lon: number;
+  id: string; cat: 'sight' | 'business' | 'stop' | 'road'; name: string; x: number; z: number; lat: number; lon: number;
   hours?: string; src?: 'official' | 'osm'; link?: string; sl: string; it: string; en: string; lines?: [string, string][]; view?: [number, number];
 }
 interface CityFile {
@@ -11,7 +11,7 @@ interface CityFile {
   nodes: number[]; taxi: number[]; ways: Way[]; buildings: Building[]; areas: Area[]; stops: Stop[]; border: number[][]; colours: Record<string, string>;
   props: Record<'cars' | 'bays' | 'lamps' | 'bench' | 'waste_basket' | 'bicycle_parking' | 'bicycle_rental' | 'fountain' | 'recycling', number[]>; walls: { p: number[]; h: number }[];
 }
-export type City = CityFile & { heights: Uint16Array; trees: Uint16Array; places: Place[]; cols: number; rows: number };
+export type City = CityFile & { heights: Int16Array; trees: Uint16Array; places: Place[]; cols: number; rows: number };
 
 const url = (f: string) => `${import.meta.env.BASE_URL}data/${f}`;
 async function get(f: string) {
@@ -32,12 +32,31 @@ export async function loadCity(progress: (share: number) => void): Promise<City>
   return makeCity(c, h, t, places);
 }
 
+/** Long stretches of street get stopping points in between, so the taxi can halt within about 12 m of any spot on a road. */
+function addStops(c: CityFile) {
+  const ok = new Set(c.taxi), made = new Map<string, number[]>();
+  for (const w of c.ways) {
+    if (!w.d || w.b) continue; const out = [w.i[0]];
+    for (let s = 1; s < w.i.length; s++) {
+      const a = w.i[s - 1], b = w.i[s], ax = c.nodes[a * 2], az = c.nodes[a * 2 + 1], ex = c.nodes[b * 2] - ax, ez = c.nodes[b * 2 + 1] - az, n = Math.floor(Math.hypot(ex, ez) / 250), key = a < b ? `${a},${b}` : `${b},${a}`;
+      if (n > 0 && ok.has(a) && ok.has(b)) {
+        let l = made.get(key);
+        if (!l) { l = []; for (let k = 1; k <= n; k++) { const id = c.nodes.length / 2, t = a < b ? k / (n + 1) : 1 - k / (n + 1); c.nodes.push(ax + ex * t, az + ez * t); c.taxi.push(id); l.push(id); } made.set(key, l); }
+        out.push(...(a < b ? l : [...l].reverse()));
+      }
+      out.push(b);
+    }
+    w.i = out;
+  }
+}
+
 export function makeCity(c: CityFile, h: ArrayBuffer, t: ArrayBuffer, places: Place[]): City {
+  addStops(c);
   const cols = (c.nx * c.chunk) / c.step + 1, rows = (c.nz * c.chunk) / c.step + 1;
   const stops: Place[] = c.stops.filter((s) => s.n).map((s, i) => ({
     id: `stop-${i}`, cat: 'stop', name: s.n, x: s.x / 10, z: s.z / 10, lat: s.lat, lon: s.lon, lines: s.l, sl: '', it: '', en: '',
   }));
-  return { ...c, heights: new Uint16Array(h), trees: new Uint16Array(t), places: [...places, ...stops], cols, rows };
+  return { ...c, heights: new Int16Array(h), trees: new Uint16Array(t), places: [...places, ...stops], cols, rows };
 }
 export const photoUrl = (i: number, j: number) => url(`g/${i}_${j}.jpg`);
 export const mapUrl = () => url('map.jpg');

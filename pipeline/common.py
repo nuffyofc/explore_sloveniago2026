@@ -11,9 +11,9 @@ for p in (RAW, WORK, OUT):
 
 E0, N0 = 395244, 91596          # origin: Bevkov trg area
 CHUNK = 256
-# 17 x 21 chunks
-E_MIN, N_MAX = E0 - 7 * CHUNK, N0 + 12 * CHUNK
-NX, NZ = 17, 21
+# 27 x 35 chunks: Nova Gorica, Solkan, Kromberk, Gorizia, Sempeter, Vrtojba
+E_MIN, N_MAX = E0 - 17 * CHUNK, N0 + 12 * CHUNK
+NX, NZ = 27, 35
 E_MAX, N_MIN = E_MIN + NX * CHUNK, N_MAX - NZ * CHUNK
 X_MIN, Z_MIN = E_MIN - E0, -(N_MAX - N0)
 

@@ -1,4 +1,4 @@
-"""OSM + laser scan + photo -> compact files in public/data."""
+"""OSM + laser scan + Mini Skyline model + photo -> compact files in public/data. Big rasters stay on disk, so the whole area fits in little memory."""
 import io
 import json
 import math
@@ -19,7 +19,8 @@ tags = lambda x: x.get("tags", {})
 
 # ---------- rasters ----------
 def mosaic(key):
-    a = np.full((H, W), np.nan, np.float32)
+    a = np.lib.format.open_memmap(WORK / f"big_{key}.npy", "w+", np.float32, (H, W))
+    a[:] = np.nan
     for f in WORK.glob("lidar_*_*.npz"):
         e, n = map(int, f.stem.split("_")[1:])
         c0, r0 = e * 1000 - E_MIN, N_MAX - (n + 1) * 1000
@@ -27,6 +28,19 @@ def mosaic(key):
         if cs < ce and rs < re_:
             a[rs:re_, cs:ce] = np.load(f)[key][rs - r0:re_ - r0, cs - c0:ce - c0]
     return a
+
+
+def fill(a, passes=(1.5, 4, 12, 40)):
+    """Closes holes from the values around them."""
+    ok = ~np.isnan(a)
+    out = np.where(ok, a, 0).astype(np.float32)
+    for s_ in passes:
+        w = ndimage.gaussian_filter(ok.astype(np.float32), s_)
+        v = ndimage.gaussian_filter(np.where(ok, out, 0), s_) / np.maximum(w, 1e-6)
+        new = ~ok & (w > .02)
+        out[new] = v[new]
+        ok |= new
+    return np.where(ok, out, np.nan)
 
 
 def terrarium():
@@ -50,25 +64,47 @@ def terrarium():
             t = np.asarray(Image.open(f).convert("RGB")).astype(np.float32)
             big[(y - y0) * 256:(y - y0 + 1) * 256, (x - x0) * 256:(x - x0 + 1) * 256] = t[..., 0] * 256 + t[..., 1] + t[..., 2] / 256 - 32768
     s = ndimage.map_coordinates(big, [(py - y0) * 256, (px - x0) * 256], order=1, mode="nearest")
-    return ndimage.zoom(s, (H / (s.shape[0] - 1), W / (s.shape[1] - 1)), order=1)[:H, :W]
+    r_, c_ = np.mgrid[0:H // 2, 0:W // 2].astype(np.float32) / 8
+    return ndimage.map_coordinates(s, [r_, c_], order=1, mode="nearest").astype(np.float32)
 
 
-ground = mosaic("ground")
+scan = mosaic("ground")
+with np.errstate(invalid="ignore"), __import__("warnings").catch_warnings():
+    __import__("warnings").simplefilter("ignore")
+    ground = np.concatenate([np.nanmean(np.asarray(scan[r:r + 512]).reshape(-1, 2, W // 2, 2), axis=(1, 3)) for r in range(0, H, 512)])   # 2 m cells
 have = ~np.isnan(ground)
+model = np.load(WORK / "model.npz")                      # the user's Mini Skyline map, already in metres
+m_land = np.kron(fill(model["land"]), np.ones((2, 2), np.float32))
+m_roof = model["roofs"] - fill(model["land"])             # height above the ground of the same model
 coarse = terrarium()
 dist, idx = ndimage.distance_transform_edt(~have, return_indices=True)
+dist = dist.astype(np.float32) * 2
 near = ground[idx[0], idx[1]]
+del idx
 offset = float(np.median((ground - coarse)[have]))
-blend = np.clip((dist - 25) / 60, 0, 1)          # hand over to the coarse data away from the scan
-ground = np.where(have, ground, near * (1 - blend) + (coarse + offset) * blend)
-ground = ndimage.gaussian_filter(ground, 1.5)
-print(f"scan covers {have.mean():.0%} (nearby {(dist < 25).mean():.0%}), coarse offset {offset:.2f} m")
+coarse += offset
+odd = np.abs(ndimage.gaussian_filter(np.nan_to_num(m_land, nan=0), 10) - ndimage.gaussian_filter(np.where(np.isnan(m_land), 0, coarse), 10)) > 11      # flawed patches of the model
+odd = ndimage.gaussian_filter(ndimage.binary_dilation(odd & ~have, iterations=40).astype(np.float32), 14)
+print(f"model set aside on {(odd > .5).mean():.1%}")
+m_land = np.where(np.isnan(m_land), np.nan, m_land * (1 - odd) + coarse * odd)
+in_model = ~np.isnan(m_land)
+edge = np.clip(ndimage.distance_transform_edt(in_model).astype(np.float32) * 2 / 160, 0, 1)      # the model hands over softly at its rim
+print(f"model against scan, middle error {np.nanmedian(np.abs(m_land - ground)):.2f} m; coarse data {np.nanmedian(np.abs(coarse - ground)):.2f} m")
+rest = np.where(in_model, np.nan_to_num(m_land) * edge + coarse * (1 - edge), coarse)
+rest = ndimage.gaussian_filter(rest, 2)
+blend = np.clip((dist - 25) / 60, 0, 1)
+ground = np.where(have, ground, near * (1 - blend) + rest * blend)
+ground = ndimage.gaussian_filter(ground, .8)
+scanned = dist < 25
+print(f"scan covers {have.mean():.0%} (nearby {scanned.mean():.0%}), model {(in_model & ~scanned).mean():.0%}, coarse offset {offset:.2f} m")
+del near, rest, coarse, m_land, blend, edge, odd
 
 STEP = 8
 gz, gx = np.mgrid[0:H + 1:STEP, 0:W + 1:STEP]
-grid = ndimage.map_coordinates(ground, [gz, gx], order=1, mode="nearest")
-BASE = math.floor(grid.min()) - 2
-(OUT / "heights.bin").write_bytes(np.round((grid - BASE) / 0.02).astype("<u2").tobytes())
+grid = ndimage.map_coordinates(ground, [gz / 2 - .25, gx / 2 - .25], order=1, mode="nearest")
+BASE = 50                                                # fixed for good: the hand-made landmarks count their heights from here
+assert -600 < (grid - BASE).min() and (grid - BASE).max() < 650
+(OUT / "heights.bin").write_bytes(np.round((grid - BASE) / 0.02).astype("<i2").tobytes())
 
 
 def gh(x, z):
@@ -81,14 +117,7 @@ def gh(x, z):
 
 
 roof, tree = mosaic("roof"), mosaic("tree")
-photo = np.array(Image.open(WORK / "photo.png"))
-# the photo is blank white across the border: use a plain ground colour there
-blank = ndimage.binary_opening((photo > 250).all(-1), iterations=3)
-lab_, _ = ndimage.label(blank)
-blank = ndimage.binary_dilation(np.isin(lab_, 1 + np.nonzero(np.bincount(lab_[blank])[1:] > 20000)[0]), iterations=6)
-noise = ndimage.gaussian_filter(np.random.default_rng(1).normal(size=blank.shape), 5) * 60
-photo[blank] = np.clip(np.array([112, 122, 92]) + noise[blank][:, None], 60, 170)
-print(f"no photo for {blank.mean():.0%} of the area")
+photo = np.load(WORK / "photo.npy", mmap_mode="r")
 
 # ---------- geometry helpers ----------
 dm = lambda v: int(round(v * 10))
@@ -211,6 +240,18 @@ def split_levels(p, m, rs, cs, floor):
     return [(p, float(np.median(v[v < cut])))] + parts
 
 
+def model_height(p, floor):
+    """Height from the user's map, in 4 m cells, for places no laser scan covers."""
+    x0, z0, x1, z1 = p.bounds
+    r, c = np.mgrid[int((z0 - Z_MIN) // 4):int((z1 - Z_MIN) // 4) + 1, int((x0 - X_MIN) // 4):int((x1 - X_MIN) // 4) + 1]
+    ok = (r >= 0) & (c >= 0) & (r < m_roof.shape[0]) & (c < m_roof.shape[1])
+    v = m_roof[r[ok], c[ok]]
+    v = v[~np.isnan(v)]
+    h = float(np.median(v)) if len(v) else 0
+    return min(h, 60) if h > 2.3 else None
+
+
+k_house = lambda g: g.get("building") in {"yes", "house", "detached", "residential", "semidetached_house", "terrace", "farm", "villa", "bungalow"}
 shops = [world(x["lon"], x["lat"]) for x in els if x["type"] == "node" and (tags(x).get("shop") or tags(x).get("amenity") in {"cafe", "bar", "restaurant", "fast_food", "bank", "pharmacy", "pub"})]
 buildings, footprints, stats = [], [], Counter()
 occupied = np.zeros((H, W), bool)
@@ -233,7 +274,7 @@ for x in els:
         v = v[~np.isnan(v)]
         tag = num(g.get("height")) or (num(g.get("building:levels")) or 0) * 3.1 or None
         col = photo[rs, cs][m]
-        rc = "#%02x%02x%02x" % tuple(int(c) for c in np.median(col, axis=0)) if len(col) and not blank[rs, cs][m].any() else ("#a9654c", "#9c5b45", "#b07358")[x["id"] % 3]
+        rc = "#%02x%02x%02x" % tuple(int(c) for c in np.median(col, axis=0)) if len(col) else ("#a9654c", "#9c5b45", "#b07358")[x["id"] % 3]
         rc = g.get("roof:colour", rc) if re.fullmatch(r"#[0-9a-fA-F]{6}", g.get("roof:colour", "")) else rc
         wc = g.get("building:colour", "")
         wc = wc if re.fullmatch(r"#[0-9a-fA-F]{6}", wc) else WALLS[x["id"] % len(WALLS)]
@@ -250,6 +291,11 @@ for x in els:
         elif tag:
             stats["tag"] += 1
             eave = floor + tag
+        elif (mt := model_height(p, floor)):
+            stats["model"] += 1
+            eave = floor + mt
+            if p.area < 420 and k_house(g):               # houses: the model's height is the ridge
+                eave, ridge = floor + mt * .78, floor + mt * 1.08
         else:
             stats["guess"] += 1
             eave = floor + (2.6 if g["building"] in PLAIN or p.area < 35 else 7 if p.area < 350 else 6)
@@ -284,6 +330,29 @@ for x in els:
         else:
             add(p, low - .6, eave, ridge)
         footprints.append(p)
+# buildings that only the user's map knows
+extra = Image.new("1", (W, H)); ed = ImageDraw.Draw(extra)
+for t in np.load(WORK / "model_roofs.npy"):
+    ed.polygon([tuple(q) for q in t], fill=1)
+lab, _ = ndimage.label(ndimage.binary_opening(np.asarray(extra) & ~ndimage.binary_dilation(occupied, iterations=2), iterations=2))
+for i, sl in enumerate(ndimage.find_objects(lab)):
+    m = lab[sl] == i + 1
+    if m.sum() < 45: continue
+    rr, cc = np.nonzero(m)
+    q = Polygon([tuple(v) for v in np.stack([cc, rr], 1)[__import__("scipy.spatial", fromlist=["ConvexHull"]).ConvexHull(np.stack([cc, rr], 1)).vertices]]).buffer(.5, join_style=2).minimum_rotated_rectangle
+    if q.geom_type != "Polygon" or m.sum() / q.area < .68: continue
+    dx, dz = sl[1].start + X_MIN + .5, sl[0].start + Z_MIN + .5
+    p = Polygon([(a + dx, b + dz) for a, b in q.exterior.coords])
+    cx, cz = p.centroid.coords[0]
+    floor = float(np.median([gh(a, b) for a, b in p.exterior.coords]))
+    top_ = floor + (model_height(p, floor) or 4.5)
+    rc = "#%02x%02x%02x" % tuple(int(c) for c in np.median(photo[sl][m], axis=0))
+    r_ = [dm(t) for c in list(p.exterior.coords)[:4] for t in c]
+    big_ = p.area > 420
+    o = {"k": 3 if big_ else 0, "b": dm(floor - .8 - BASE), "t": dm((top_ if big_ else floor + (top_ - floor) * .78) - BASE), "r": rc, "w": WALLS[i % len(WALLS)], "p": r_}
+    if not big_: o["q"], o["y"] = r_, dm(top_ - BASE)
+    buildings.append(o); footprints.append(p); occupied[sl] |= m; stats["only in model"] += 1
+del extra, lab
 print("buildings", len(footprints), dict(stats), "pitched", sum("q" in b for b in buildings))
 
 # ---------- streets ----------
@@ -360,19 +429,36 @@ for x in els:
 print("areas", Counter(a["k"] for a in AREAS))
 
 # ---------- trees ----------
-hgt = np.nan_to_num(tree - ground, nan=0)
 blocked = ndimage.binary_dilation(occupied, iterations=2) | np.asarray(road_mask)
 wet = Image.new("1", (W, H)); wd = ImageDraw.Draw(wet)
 for a in AREAS:
-    if a["k"] in ("water", "pool", "pitch", "track"):
+    if a["k"] in ("water", "pool", "pitch", "track", "parking", "plaza"):
         q = a["p"]; wd.polygon([(q[i] / 10 - X_MIN, q[i + 1] / 10 - Z_MIN) for i in range(0, len(q), 2)], fill=1)
-hgt[blocked | np.asarray(wet)] = 0
-sm = ndimage.gaussian_filter(np.clip(hgt, 0, 32), 1.2)
-peak = (sm == ndimage.maximum_filter(sm, 7)) & (sm > 2.6)
-rr, cc = np.nonzero(peak)
-tz = np.clip(ndimage.maximum_filter(hgt, 3)[rr, cc], 3.5, 30)
-grass = photo[rr, cc].astype(int)
-arr = np.stack([cc * 10, rr * 10, np.round(tz * 10)], 1).astype("<u2")
+blocked |= np.asarray(wet)
+B, found, rnd = 1024, [], np.random.default_rng(5)
+for r in range(0, H, B):
+    for c in range(0, W, B):
+        r0, c0 = max(r - 24, 0), max(c - 24, 0)
+        s_ = np.s_[r0:min(r + B + 24, H), c0:min(c + B + 24, W)]
+        shape = (s_[0].stop - r0, s_[1].stop - c0)
+        gr = np.kron(ground[r0 // 2:(s_[0].stop + 1) // 2, c0 // 2:(s_[1].stop + 1) // 2], np.ones((2, 2), np.float32))[:shape[0], :shape[1]]
+        sc = np.kron(scanned[r0 // 2:(s_[0].stop + 1) // 2, c0 // 2:(s_[1].stop + 1) // 2], np.ones((2, 2), bool))[:shape[0], :shape[1]]
+        hg = np.nan_to_num(np.asarray(tree[s_]) - gr, nan=0)
+        if not sc.all():                                 # no scan: crowns are the dark green spots of the photo
+            ph = np.asarray(photo[s_]).astype(np.float32)
+            lum, grn = ph.mean(-1), ph[..., 1] - (ph[..., 0] + ph[..., 2]) / 2
+            crown = ndimage.gaussian_filter(((grn > 3) & (lum < 92)).astype(np.float32), 1.6)
+            wide = ndimage.gaussian_filter(crown, 9)
+            hg = np.where(sc, hg, np.where(crown > .5, 4.5 + crown * 4 + wide * 8 + ndimage.gaussian_filter(rnd.normal(size=shape), 2.4) * 14, 0))
+        hg[blocked[s_]] = 0
+        sm = ndimage.gaussian_filter(np.clip(hg, 0, 32), 1.2)
+        rr, cc = np.nonzero((sm == ndimage.maximum_filter(sm, 7)) & (sm > 2.6))
+        t = np.clip(ndimage.maximum_filter(hg, 3)[rr, cc], 3.5, 30)
+        ok = (rr + r0 >= r) & (rr + r0 < r + B) & (cc + c0 >= c) & (cc + c0 < c + B)
+        found.append(np.stack([cc[ok] + c0, rr[ok] + r0, t[ok]], 1))
+found = np.concatenate(found)
+cc, rr = found[:, 0].astype(int), found[:, 1].astype(int)
+arr = np.stack([cc * 5, rr * 5, np.round(found[:, 2] * 10)], 1).astype("<u2")     # 0.2 m steps: the area is too long for 0.1
 order = np.lexsort((cc // CHUNK, rr // CHUNK))
 (OUT / "trees.bin").write_bytes(arr[order].tobytes())
 print("trees", len(arr))
@@ -482,27 +568,34 @@ city = {"base": BASE, "step": STEP, "chunk": CHUNK, "x0": X_MIN, "z0": Z_MIN, "n
 # ---------- ground photo ----------
 (OUT / "g").mkdir(exist_ok=True)
 # Remove leaning roofs and dark shadows: refill them from the clean ground around
-f = photo.astype(np.float32)
-lum = f.mean(-1)
-green = f[..., 1] - (f[..., 0] + f[..., 2]) / 2
-bad = ndimage.binary_dilation(occupied, iterations=5) | (ndimage.gaussian_filter(lum, 1) < 78) & (green < 9)
-good = (~bad).astype(np.float32)
-fill, weight = np.zeros_like(f), np.zeros((H, W), np.float32)
-for sigma, share in ((5, 1), (18, .05), (60, .001)):
-    g_ = ndimage.gaussian_filter(good, sigma) * share
-    weight += g_
-    for k in range(3):
-        fill[..., k] += ndimage.gaussian_filter(f[..., k] * good, sigma) * share
-fill = fill / np.maximum(weight, 1e-9)[..., None] + (ndimage.gaussian_filter(np.random.default_rng(2).normal(size=(H, W)), .8) * 9)[..., None]
-soft = ndimage.gaussian_filter(bad.astype(np.float32), 1.2)[..., None]
-f = f * (1 - soft) + fill * soft
-f = 255 * (np.clip(f, 0, 255) / 255) ** .8          # lift the dark woods a little
-clean = f.clip(0, 255).astype(np.uint8)
-im = Image.fromarray(clean)
-for i in range(NX):
-    for j in range(NZ):
-        im.crop((i * CHUNK - 1, j * CHUNK - 1, (i + 1) * CHUNK + 1, (j + 1) * CHUNK + 1)).save(OUT / "g" / f"{i}_{j}.jpg", quality=72)
-Image.fromarray(photo).resize((NX * 64, NZ * 64), Image.LANCZOS).save(OUT / "map.jpg", quality=78)
+import sys
+if "--data" in sys.argv: sys.exit("data only, pictures left as they are")
+M = 128
+rn = np.random.default_rng(2)
+for j0 in range(0, NZ, 4):
+    for i0 in range(0, NX, 4):
+        r, c = j0 * CHUNK, i0 * CHUNK
+        r0, c0, r1, c1 = max(r - M, 0), max(c - M, 0), min(r + 4 * CHUNK + M, H), min(c + 4 * CHUNK + M, W)
+        f = np.asarray(photo[r0:r1, c0:c1]).astype(np.float32)
+        lum = f.mean(-1)
+        green = f[..., 1] - (f[..., 0] + f[..., 2]) / 2
+        bad = ndimage.binary_dilation(occupied[r0:r1, c0:c1], iterations=5) | (ndimage.gaussian_filter(lum, 1) < 78) & (green < 9)
+        good = (~bad).astype(np.float32)
+        fil, weight = np.zeros_like(f), np.zeros(lum.shape, np.float32)
+        for sigma, share in ((5, 1), (18, .05), (42, .001)):
+            g_ = ndimage.gaussian_filter(good, sigma) * share
+            weight += g_
+            for k in range(3):
+                fil[..., k] += ndimage.gaussian_filter(f[..., k] * good, sigma) * share
+        fil = fil / np.maximum(weight, 1e-9)[..., None] + (ndimage.gaussian_filter(rn.normal(size=lum.shape), .8) * 9)[..., None]
+        soft = ndimage.gaussian_filter(bad.astype(np.float32), 1.2)[..., None]
+        f = f * (1 - soft) + fil * soft
+        im = Image.fromarray((255 * (np.clip(f, 0, 255) / 255) ** .8).astype(np.uint8))          # lift the dark woods a little
+        for i in range(i0, min(i0 + 4, NX)):
+            for j in range(j0, min(j0 + 4, NZ)):
+                x_, y_ = i * CHUNK - c0, j * CHUNK - r0
+                im.crop((x_ - 1, y_ - 1, x_ + CHUNK + 1, y_ + CHUNK + 1)).save(OUT / "g" / f"{i}_{j}.jpg", quality=72)
+Image.fromarray(np.asarray(photo).reshape(H // 4, 4, W // 4, 4, 3).mean((1, 3), dtype=np.float32).astype(np.uint8)).save(OUT / "map.jpg", quality=74)
 
 import gzip
 for f in ("heights.bin", "city.json", "trees.bin", "map.jpg"):

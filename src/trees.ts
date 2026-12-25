@@ -29,7 +29,7 @@ export class Trees {
     const c = this.city, W = (c.nx * c.chunk) / 32, from = this.at[k], n = this.at[k + 1] - from, M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
     const out: Patch = { m: new Float32Array(n * 16), c: new Float32Array(n * 3), x: new Float32Array(n), z: new Float32Array(n), n: 0 };
     for (let o = 0; o < n; o++) {
-      const a = (from + o) * 3, tx = c.trees[a] / 10, tz = c.trees[a + 1] / 10, home = this.town[Math.floor(tz / 32) * W + Math.floor(tx / 32)];
+      const a = (from + o) * 3, tx = c.trees[a] / 5, tz = c.trees[a + 1] / 5, home = this.town[Math.floor(tz / 32) * W + Math.floor(tx / 32)];
       if (!home && (o * 2654435761) >>> 0 > 0x55555555) continue;
       const x = tx + c.x0 + ((o * 37) % 10) / 10, z = tz + c.z0 + ((o * 53) % 10) / 10, h = c.trees[a + 2] / 10, w = Math.min(h * 0.62, 3 + h * 0.28) * (home ? 1 : 1.45);
       if ((home && this.world.insideBuilding(x, z)) || this.blocks(x, z)) continue;
@@ -42,7 +42,8 @@ export class Trees {
   private blocks(x: number, z: number) {
     for (const p of this.city.places) if (p.view) {
       const [vx, vz] = p.view, dx = p.x - vx, dz = p.z - vz, L = Math.hypot(dx, dz), a = ((x - vx) * dx + (z - vz) * dz) / L, off = Math.abs((x - vx) * dz - (z - vz) * dx) / L;
-      if (a > -4 && a < Math.min(L, 75) && off < 5 + a * 0.16) return true;
+      const open = p.id === 'sabotin'; // a lookout: the whole slope in front is clear
+      if (a > (open ? -12 : -4) && a < Math.min(L, open ? 400 : 75) && off < (open ? 14 + a * 0.6 : 5 + a * 0.16)) return true;
     }
     return false;
   }

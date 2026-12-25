@@ -1,4 +1,4 @@
-import type { City, Way } from './data';
+import type { City, Place, Way } from './data';
 
 export interface Deck { ax: number; ay: number; az: number; bx: number; by: number; bz: number; w: number; rail: boolean; foot: boolean }
 const CELL = 16;
@@ -160,6 +160,11 @@ export class World {
       }
     }
   }
+  /** Metres to the nearest named street, 30 when none is close. */
+  toStreet(x: number, z: number) {
+    let best = 30; for (const [ax, az, bx, bz] of this.nameCell.get(this.cellOf(x, z)) ?? []) { const ex = bx - ax, ez = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); best = Math.min(best, Math.hypot(x - ax - t * ex, z - az - t * ez)); }
+    return best;
+  }
   streetName(x: number, z: number) {
     let best = 18, name = '';
     for (const [ax, az, bx, bz, n] of this.nameCell.get(this.cellOf(x, z)) ?? []) {
@@ -168,6 +173,29 @@ export class World {
       if (d < best) { best = d; name = n; }
     }
     return name;
+  }
+  // ---------- the taxi's road map: every drivable street, its junctions and named streets ----------
+  private roadAt(n: number, name?: string): Place {
+    const x = this.nx(n), z = this.nz(n); return { id: `road-${n}`, cat: 'road', name: name ?? this.streetName(x, z), x, z, lat: 0, lon: 0, sl: '', it: '', en: '' };
+  }
+  /** The stopping point on a street closest to any spot on the map. */
+  snap(x: number, z: number) { return this.roadAt(this.nearestTaxi(x, z)); }
+  /** The way from one place to another, or null when no street leads there. */
+  plan(a: { x: number; z: number }, b: { x: number; z: number }) { const r = this.route(this.nearestTaxi(a.x, a.z), this.nearestTaxi(b.x, b.z)); return r && this.track(r); }
+  /** All drivable streets as lines, and all junctions, for drawing. */
+  network() {
+    const ok = new Set(this.city.taxi), next = new Map<number, Set<number>>(), lines: string[] = [], at = (n: number) => `${this.nx(n).toFixed(0)} ${this.nz(n).toFixed(0)}`, link = (a: number, b: number) => { const s = next.get(a); s ? s.add(b) : next.set(a, new Set([b])); };
+    for (const w of this.city.ways) { if (!w.d) continue; let pen = false; for (let s = 1; s < w.i.length; s++) { const a = w.i[s - 1], b = w.i[s]; if (!ok.has(a) || !ok.has(b)) { pen = false; continue; } if (!pen) lines.push(`M${at(a)}`); lines.push(`L${at(b)}`); pen = true; link(a, b); link(b, a); } }
+    const junctions = [...next].filter(([, s]) => s.size > 2).map(([n]) => n); return { lines: lines.join(''), junctions, dots: junctions.map((n) => `M${at(n)}h0`).join('') };
+  }
+  private named: Place[] | null = null;
+  /** Every named street with a stopping point about halfway along it. */
+  streets(): Place[] {
+    if (this.named) return this.named; const ok = new Set(this.city.taxi), all = new Map<string, number[]>();
+    for (const w of this.city.ways) if (w.d && w.n) { const k = this.city.names[w.n], l = all.get(k) ?? []; for (const i of w.i) if (ok.has(i)) l.push(i); all.set(k, l); }
+    return this.named = [...all].filter(([k, l]) => k && l.length).map(([k, l]) => {
+      const x = l.reduce((s, i) => s + this.nx(i), 0) / l.length, z = l.reduce((s, i) => s + this.nz(i), 0) / l.length, d = (i: number) => (this.nx(i) - x) ** 2 + (this.nz(i) - z) ** 2; return this.roadAt(l.reduce((p, q) => (d(q) < d(p) ? q : p)), k);
+    });
   }
   nearestTaxi(x: number, z: number) {
     let best = 1e18, n = this.city.taxi[0];
@@ -219,6 +247,19 @@ export class World {
     let m = 99;
     for (const dx of [-6, 0, 6]) for (const dz of [-6, 0, 6]) { const l = this.walls.get(this.cellOf(x + dx, z + dz)); if (l) m = Math.min(m, this.wallDistance(l, x, z)); }
     return m;
+  }
+
+  /** The railway between two points, one place per two metres, over bridges at their own height. */
+  rail(a: [number, number], b: [number, number]): Track {
+    const kind = this.city.kinds.indexOf('rail'), adj = new Map<number, [number, number][]>(), add = (p: number, q: number, d: number) => { const l = adj.get(p); l ? l.push([q, d]) : adj.set(p, [[q, d]]); };
+    for (const w of this.city.ways) if (w.k === kind) for (let s = 1; s < w.i.length; s++) { const p = w.i[s - 1], q = w.i[s], d = Math.hypot(this.nx(p) - this.nx(q), this.nz(p) - this.nz(q)); add(p, q, d); add(q, p, d); }
+    const close = ([x, z]: [number, number]) => { let best = 1e9, n = -1; for (const i of adj.keys()) { const d = Math.hypot(this.nx(i) - x, this.nz(i) - z); if (d < best) { best = d; n = i; } } return n; };
+    const from = close(a), to = close(b), g = new Map([[from, 0]]), prev = new Map<number, number>(), open = new Set([from]);
+    while (open.size) { let n = -1, m = 1e18; for (const i of open) if (g.get(i)! < m) { m = g.get(i)!; n = i; } open.delete(n); if (n === to) break; for (const [q, d] of adj.get(n) ?? []) if (m + d < (g.get(q) ?? 1e18)) { g.set(q, m + d); prev.set(q, n); open.add(q); } }
+    const nodes = [to]; while (prev.has(nodes[0])) nodes.unshift(prev.get(nodes[0])!); const x: number[] = [], y: number[] = [], z: number[] = [], h = (i: number) => this.nodeY.get(i); let carry = 0;
+    for (let i = 1; i < nodes.length; i++) { const p = nodes[i - 1], q = nodes[i], ax = this.nx(p), az = this.nz(p), bx = this.nx(q), bz = this.nz(q), L = Math.hypot(bx - ax, bz - az) || 1, over = h(p) !== undefined && h(q) !== undefined; let s = carry; for (; s < L; s += 2) { const t = s / L, X = ax + (bx - ax) * t, Z = az + (bz - az) * t; x.push(X); z.push(Z); y.push(over ? h(p)! + (h(q)! - h(p)!) * t : this.ground(X, Z)); } carry = s - L; }
+    const n = x.length, sm = (v: number[], r: number) => v.map((_, i) => { const k = Math.min(r, i, n - 1 - i); let t = 0; for (let j = i - k; j <= i + k; j++) t += v[j]; return t / (2 * k + 1); }), Y = sm(sm(y, 5), 5), d = [0]; for (let i = 1; i < n; i++) d.push(d[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]));
+    return { x: sm(x, 3), y: Y, z: sm(z, 3), d, v: d.map(() => 8.5), length: d[n - 1], turns: [] };
   }
 
   /** Quickest legal drive, as street nodes. */

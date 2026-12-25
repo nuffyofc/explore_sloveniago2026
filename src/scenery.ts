@@ -8,10 +8,12 @@ import { bakeLamps, grey, groundMaterial, leafMaterial, propMaterial, wallMateri
 import { Painter } from './paint';
 import { Trees } from './trees';
 import { leafTexture, leafyTree, Props } from './props';
+import { Shops } from './shops';
+import { Horizon } from './horizon';
 import type { World } from './world';
 
 export interface Quality { phone: boolean; view: number; near: number; hiTex: number; loTex: number; trees: number[]; treeMax: number[]; shadows: boolean; rich: boolean }
-interface Square { i: number; j: number; ground: THREE.Mesh; buildings?: THREE.Mesh; cars?: THREE.InstancedMesh | null; still?: THREE.Mesh | null; tex: number; busy: boolean; detail: number }
+interface Square { i: number; j: number; ground: THREE.Mesh; buildings?: THREE.Mesh; cars?: THREE.InstancedMesh | null; still?: THREE.Mesh | null; tex: number; busy: boolean; detail: number; lawn?: Uint8ClampedArray }
 
 /** Loads and drops 256 m squares of the city around the visitor. */
 export class Scenery {
@@ -30,6 +32,8 @@ export class Scenery {
   private treeAt: number[] = [];
   private marks: Landmarks;
   readonly trees: Trees;
+  private horizon: Horizon;
+  readonly shops: Shops;
   ready = false;
 
   constructor(private city: City, private world: World, private q: Quality, private anisotropy: number) {
@@ -45,12 +49,12 @@ export class Scenery {
     });
     // trees.bin is sorted by square
     const t = city.trees; let p = 0;
-    for (let s = 0; s < n; s++) { this.treeAt.push(p); while (p < t.length / 3 && Math.floor(t[p * 3 + 1] / 10 / city.chunk) * city.nx + Math.floor(t[p * 3] / 10 / city.chunk) === s) p++; }
+    for (let s = 0; s < n; s++) { this.treeAt.push(p); while (p < t.length / 3 && Math.floor(t[p * 3 + 1] / 5 / city.chunk) * city.nx + Math.floor(t[p * 3] / 5 / city.chunk) === s) p++; }
     this.treeAt.push(p);
-    this.marks = new Landmarks(city, world, this.wallMat, q.shadows, q.view, env.night);
+    this.marks = new Landmarks(city, world, this.wallMat, q.shadows, q.phone ? 2500 : 7000, env.night);
     this.group.add(this.fixed(), this.marks.group);
     this.trees = new Trees(city, world, this.treeAt, [leafyTree(), treeGeometry(4), treeGeometry(1)], [this.leafMat, this.crownMat, this.crownMat], q.trees, q.treeMax, q.shadows);
-    this.group.add(this.trees.group);
+    this.horizon = new Horizon(city, q.phone, this.marks.skip); this.shops = new Shops(city, world, this.marks.skip, q.phone); this.group.add(this.trees.group, this.horizon.group, this.shops.group);
   }
 
   /** Call every frame. Does at most one heavy job per call. */
@@ -88,6 +92,13 @@ export class Scenery {
   }
 
   private painting = 0;
+  painted = 0;
+  /** Colour of the lawn at a spot, or null where no grass grows. */
+  readonly lawn = (x: number, z: number): [number, number, number] | null => {
+    const c = this.city, i = Math.floor((x - c.x0) / c.chunk), j = Math.floor((z - c.z0) / c.chunk), l = this.squares.get(j * c.nx + i)?.lawn; if (!l) return null;
+    const o = (Math.floor(z - c.z0 - j * c.chunk) * 256 + Math.floor(x - c.x0 - i * c.chunk)) * 4; if (!l[o + 3]) return null; const f = (v: number) => (v / 255) ** 2.2;
+    const r = f(l[o]) * 0.86, g = f(l[o + 1]) * 0.95, b = f(l[o + 2]) * 0.72 * 0.6, k = Math.max(1.05, 0.085 / (g + 0.001)); return [r * k, g * k, b * k];
+  };
   private async repaint(s: Square, size: number) {
     if (this.painting > 1) return;
     this.painting++; s.busy = true;
@@ -99,7 +110,7 @@ export class Scenery {
       };
       const m = s.ground.material as THREE.MeshStandardMaterial, photo = tex(made.photo), mask = tex(made.mask);
       photo.colorSpace = THREE.SRGBColorSpace;
-      this.clear(m); m.map = photo; m.userData.mask.value = mask; s.tex = size;
+      this.clear(m); m.map = photo; m.userData.mask.value = mask; s.tex = size; s.ground.visible = true; if (made.lawn) { s.lawn = made.lawn; this.painted++; } if (s.buildings) this.horizon.mark(s.i, s.j, true);
     } finally { this.painting--; s.busy = false; }
   }
 
@@ -127,7 +138,7 @@ export class Scenery {
   }
 
   private makeSquare(i: number, j: number, detail: number): Square {
-    const ground = new THREE.Mesh(this.terrain(i, j, detail), groundMaterial(this.blankPhoto, this.blankMask));
+    const ground = new THREE.Mesh(this.terrain(i, j, detail), groundMaterial(this.blankPhoto, this.blankMask)); ground.visible = false; // the far picture stays until this one is painted
     ground.receiveShadow = this.q.shadows;
     this.group.add(ground);
     return { i, j, ground, tex: 0, busy: false, detail };
@@ -146,7 +157,7 @@ export class Scenery {
     for (const k of this.byBuilding[s.j * this.city.nx + s.i]) if (!this.marks.skip.has(k)) addBuilding(b, this.city.buildings[k]);
     s.buildings = new THREE.Mesh(b.geometry(), this.wallMat);
     s.buildings.visible = b.pos.length > 0; s.buildings.castShadow = s.buildings.receiveShadow = this.q.shadows;
-    this.group.add(s.buildings);
+    this.group.add(s.buildings); if (s.tex) this.horizon.mark(s.i, s.j, true);
   }
   private drop(k: number) {
     const s = this.squares.get(k);
@@ -156,7 +167,7 @@ export class Scenery {
     if (s.cars) { this.group.remove(s.cars); s.cars.dispose(); }
     if (s.still) { this.group.remove(s.still); s.still.geometry.dispose(); }
     if (s.buildings) { this.group.remove(s.buildings); s.buildings.geometry.dispose(); }
-    this.trees.drop(k);
+    this.trees.drop(k); this.horizon.mark(s.i, s.j, false);
     this.squares.delete(k);
   }
 

@@ -5,12 +5,19 @@ import { tube } from './props';
 import type { World } from './world';
 
 /** The best-known buildings, modelled by hand from photos on the real footprints. */
-type P2 = [number, number];
+export type P2 = [number, number];
 interface Band { wall?: string; layer?: number; tile?: number; depth?: number; frame?: string; bars?: number; cross?: number[]; rim?: string; sill?: boolean; glass?: number; blind?: number; arch?: boolean; pediment?: boolean }
+/** Glass ground floors of the hand-made buildings, for the shopfronts. */
+export const fronts: { a: P2; b: P2; inside: P2; top: number }[] = [];
 const rnd = (a: number, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
+/** The apartment on the top floor of Eda, on the side that looks over the city. The tower leaves a real opening there. */
+const EDA_T: P2[] = [[-214.8, 21.2], [-210.6, 22.4], [-192, 15.5], [-175.8, -39.3], [-195.3, -45]];
+export const EDA = { k: 0.766, floor: 105.87, high: 2.55, from: 14, to: 30, lift: [[-157.7, -27.2], [-155.9, -34.6]] as [P2, P2], ground: 46.42 };
+export const edaSide = (b: Builder) => { const c = mid(EDA_T), A = shrink(EDA_T, EDA.k, c); return new Side(b, A[2], A[3], c); };
+
 /** One side of a building. a runs along it, d points outwards, y is height. */
-class Side {
+export class Side {
   readonly L: number; private u: P2; private n: P2;
   constructor(readonly b: Builder, readonly A: P2, B: P2, inside: P2) {
     this.L = Math.hypot(B[0] - A[0], B[1] - A[1]); this.u = [(B[0] - A[0]) / this.L, (B[1] - A[1]) / this.L]; this.n = [-this.u[1], this.u[0]];
@@ -88,7 +95,7 @@ function prism(b: Builder, p: P2[], y0: number, y1: number, color: string, layer
 }
 const ring = (x: number, z: number, r: number, n = 40, from = 0, to = Math.PI * 2): P2[] => Array.from({ length: to - from > 6.2 ? n : n + 1 }, (_, i) => { const a = from + ((to - from) * i) / n; return [x + Math.cos(a) * r, z + Math.sin(a) * r]; });
 /** Round bar between two points. */
-function bar(b: Builder, p: number[], q: number[], r: number, color: string, n = 8, r1 = r) {
+export function bar(b: Builder, p: number[], q: number[], r: number, color: string, n = 8, r1 = r) {
   const A = new THREE.Vector3(...p), D = new THREE.Vector3(...q).sub(A).normalize(), U = new THREE.Vector3(Math.abs(D.y) > 0.9 ? 1 : 0, Math.abs(D.y) > 0.9 ? 0 : 1, 0).cross(D).normalize(), V = D.clone().cross(U);
   for (let i = 0; i < n; i++) { const e = (i / n) * 6.28319, f = ((i + 1) / n) * 6.28319, o = (t: number, c: number[], k: number) => [0, 1, 2].map((m) => c[m] + (U.getComponent(m) * Math.cos(t) + V.getComponent(m) * Math.sin(t)) * k), g = (e + f) / 2, N = [0, 1, 2].map((m) => U.getComponent(m) * Math.cos(g) + V.getComponent(m) * Math.sin(g));
     b.quad(o(e, p, r), o(f, p, r), o(f, q, r1), o(e, q, r1), N, 1, 1, LAYER.plain, color); b.tri(p, o(e, p, r), o(f, p, r), [-D.x, -D.y, -D.z], [[0, 0], [0, 0], [0, 0]], LAYER.plain, color); if (r1 > 0.01) b.tri(q, o(e, q, r1), o(f, q, r1), [D.x, D.y, D.z], [[0, 0], [0, 0], [0, 0]], LAYER.plain, color); }
@@ -213,6 +220,7 @@ function square(b: Builder, w: World, sign: Sign, jets: number[][]) {
     const over = o.over ?? 2.2, gf = Math.min(4.1, top - y - 1), bay = o.bay ?? 4.2;
     lid(b, Q, top, 1, '#a9a7a2');
     sides(b, Q).forEach((s, i) => {
+      fronts.push({ a: Q[i], b: Q[(i + 1) % Q.length], inside: mid(Q), top: y + gf });
       const n = Math.max(1, Math.round(s.L / bay)), W = s.L / n; s.pane(0, s.L, y - 0.4, y + gf, 0, LAYER.vitrine, n, 1, i * 11 + Q[0][0]);
       for (let k = 0; k <= n; k++) { const a = Math.min(s.L - 0.12, Math.max(0.12, k * W)); s.box(a - 0.09, a + 0.09, y - 0.4, y + gf, 0, 0.12, dark); if (over > 1.5) s.box(a - 0.2, a + 0.2, y - 0.5, y + gf, over - 0.65, over - 0.25, conc, LAYER.plain, 1, true); }
       s.box(0, s.L, y + gf - 0.55, y + gf - 0.45, 0, 0.13, dark); s.box(-over, s.L + over, y + gf, y + gf + 0.75, -0.1, over, o.fascia, LAYER.plain, 1, true);
@@ -246,15 +254,19 @@ function square(b: Builder, w: World, sign: Sign, jets: number[][]) {
 // ---------- Eda ----------
 function eda(b: Builder, w: World, sign: Sign) {
   const g = 45, pod: P2[] = [[-195.3, -45], [-215.7, 24], [-174, 8.5], [-171.5, -2], [-161.4, -12.2], [-155.9, -34.6], [-179.1, -40.2]], y1 = 55.1, white = '#f1f1ee', c = mid(pod);
-  pod.forEach((q, i) => { const s = new Side(b, q, pod[(i + 1) % pod.length], [-185, -10]), n = Math.max(1, Math.round(s.L / 3)); s.pane(0, s.L, g - 0.5, y1 - 1.6, 0, LAYER.vitrine, n, 2, i * 9); for (let k = 0; k <= n; k++) s.box((k * s.L) / n - 0.05, (k * s.L) / n + 0.05, g - 0.5, y1 - 1.6, 0, 0.14, '#8a9294'); s.box(-0.3, s.L + 0.3, y1 - 1.6, y1 + 0.3, -0.5, 0.8, white, LAYER.plain, 1, true); s.box(0, s.L, g + 4.2, g + 4.7, -0.1, 0.3, white); });
+  pod.forEach((q, i) => { if (i !== 3) fronts.push({ a: q, b: i === 4 ? EDA.lift[0] : pod[(i + 1) % pod.length], inside: [-185, -10], top: g + 4.2 }); const s = new Side(b, q, pod[(i + 1) % pod.length], [-185, -10]), n = Math.max(1, Math.round(s.L / 3)); s.pane(0, s.L, g - 0.5, y1 - 1.6, 0, LAYER.vitrine, n, 2, i * 9); for (let k = 0; k <= n; k++) s.box((k * s.L) / n - 0.05, (k * s.L) / n + 0.05, g - 0.5, y1 - 1.6, 0, 0.14, '#8a9294'); s.box(-0.3, s.L + 0.3, y1 - 1.6, y1 + 0.3, -0.5, 0.8, white, LAYER.plain, 1, true); s.box(0, s.L, g + 4.2, g + 4.7, -0.1, 0.3, white); });
   lid(b, pod, y1, 1, '#c9c7c1');
   // broad white stair up to the terrace
   const S = new Side(b, [-151.5, 0.1], [-215.7, 24], [-160, -20]), n = 30, run = 24 / n; for (let i = 0; i < n; i++) S.box(i * run, 24, g - 0.4 + ((i ? i : 0) * 10) / n, g + ((i + 1) * 10) / n, -11.5, -0.35, i % 10 === 9 ? '#d5d3cc' : '#e3e1da');
   for (const [d0, d1] of [[-0.35, 0], [-11.9, -11.5]]) for (const d of [d0, d1]) b.quad(S.p(-0.4, g - 0.5, d), S.p(24, g - 0.5, d), S.p(24, y1 + 1, d), S.p(-0.4, g + 1.1, d), [S.p(0, 0, 1)[0] - S.A[0], 0, S.p(0, 0, 1)[2] - S.A[1]].map((v) => v * (d === d1 && d0 > -1 ? 1 : d === d0 && d0 > -1 ? -1 : d === d1 ? 1 : -1)), 1, 1, LAYER.plain, white); for (const d of [-0.35, -11.9]) b.quad(S.p(-0.4, g + 1.1, d), S.p(24, y1 + 1, d), S.p(24, y1 + 1, d + 0.38), S.p(-0.4, g + 1.1, d + 0.38), [0, 1, 0], 1, 1, LAYER.plain, white);
   // printed-glass tower leaning in slightly, four floors of flats on top behind white slabs
-  const T: P2[] = [[-214.8, 21.2], [-210.6, 22.4], [-192, 15.5], [-175.8, -39.3], [-195.3, -45]], tc = mid(T), fl = 11, h = 3.45, k = (y: number) => 1 - ((y - y1) / 53) * 0.13; prism(b, shrink(T, 0.93, tc), y1, y1 + 3.2, '#fff', LAYER.curtain, 3.2, null); let y = y1 + 3.2; lid(b, shrink(T, k(y), tc), y, -1, white);
+  const T = EDA_T, tc = mid(T), fl = 11, h = 3.45, k = (y: number) => 1 - ((y - y1) / 53) * 0.13; prism(b, shrink(T, 0.93, tc), y1, y1 + 3.2, '#fff', LAYER.curtain, 3.2, null); let y = y1 + 3.2; lid(b, shrink(T, k(y), tc), y, -1, white);
   for (let f = 0; f < fl; f++, y += h) { const A = shrink(T, k(y), tc), B = shrink(T, k(y + h), tc); A.forEach((q, i) => { const j = (i + 1) % A.length, L = Math.hypot(A[j][0] - q[0], A[j][1] - q[1]), s = new Side(b, q, A[j], tc), N = [s.p(0, 0, 1)[0] - q[0], 0, s.p(0, 0, 1)[2] - q[1]], m = Math.max(1, Math.round(L / 3)), v = f * 3 + i * 17; b.tri([q[0], y, q[1]], [A[j][0], y, A[j][1]], [B[j][0], y + h, B[j][1]], N, [[v, f], [v + m, f], [v + m, f + 1]], LAYER.frit, '#fff'); b.tri([q[0], y, q[1]], [B[j][0], y + h, B[j][1]], [B[i][0], y + h, B[i][1]], N, [[v, f], [v + m, f + 1], [v, f + 1]], LAYER.frit, '#fff'); }); }
-  for (let f = 0; f < 4; f++, y += 3.1) { const O = shrink(T, k(y) + 0.012, tc); prism(b, O, y, y + 0.32, white, LAYER.plain, 1, '#d9d7d0', true); prism(b, shrink(T, k(y) - 0.11, tc), y + 0.32, y + 3.1, '#fff', LAYER.curtain, 2.8, null); O.forEach((q, i) => { const s = new Side(b, q, O[(i + 1) % O.length], tc); s.box(0, s.L, y + 1.25, y + 1.32, -0.12, -0.06, '#b9bfc1', LAYER.plain, 1, true); for (let a = 0; a < s.L; a += 5.5) s.box(a, a + 0.18, y + 0.3, y + 3.1, -1.6, -0.1, white, LAYER.plain, 1, true); }); }
+  for (let f = 0; f < 4; f++, y += 3.1) {
+    const O = shrink(T, k(y) + 0.012, tc), home = f === 3, G = shrink(T, home ? EDA.k : k(y) - 0.11, tc); prism(b, O, y, y + 0.32, white, LAYER.plain, 1, '#d9d7d0', true);
+    if (home) G.forEach((q, i) => { const s = new Side(b, q, G[(i + 1) % G.length], tc); for (const [a0, a1] of i === 2 ? [[0, EDA.from], [EDA.to, s.L]] : [[0, s.L]]) s.face(a0, a1, y + 0.32, y + 3.1, 0, '#fff', LAYER.curtain, 2.8); }); else prism(b, G, y + 0.32, y + 3.1, '#fff', LAYER.curtain, 2.8, null);
+    O.forEach((q, i) => { const s = new Side(b, q, O[(i + 1) % O.length], tc); s.box(0, s.L, y + 1.25, y + 1.32, -0.12, -0.06, '#b9bfc1', LAYER.plain, 1, true); for (let a = 0; a < s.L; a += 5.5) if (!home || i !== 2 || a < 15 || a > 33) s.box(a, a + 0.18, y + 0.3, y + 3.1, -1.6, -0.1, white, LAYER.plain, 1, true); });
+  }
   prism(b, shrink(T, k(y) + 0.02, tc), y, y + 0.5, white, LAYER.plain, 1, '#b9b7b1', true); prism(b, shrink(T, 0.4, tc), y + 0.5, y + 3, '#c9cccd'); void c;
   sign(S, 'EDA CENTER', '#4a5255', 34, y1 - 1.15, 6, 0.9, 0.83);
   // Ikarus, the monument to Edvard Rusjan: two tall folded wings and a low one
@@ -359,6 +371,35 @@ function monuments(b: Builder, w: World) {
 
 type Sign = (s: Side, text: string, color: string, a: number, y: number, w: number, h: number, d: number) => void;
 
+// ---------- Gorizia castle: rubble walls with battlements, round towers, keep around a court ----------
+function castle(b: Builder, w: World) {
+  const stone = '#b3a78e', pale = '#c9bda3', tile = '#6f4a3d', low = (x: number, z: number) => Math.min(w.ground(x, z), w.ground(x + 4, z), w.ground(x - 4, z), w.ground(x, z + 4), w.ground(x, z - 4)) - 1.5;
+  const teeth = (p: P2[], y: number, open = false) => p.forEach((q, i) => { if (open && i === p.length - 1) return; const r = p[(i + 1) % p.length], L = Math.hypot(r[0] - q[0], r[1] - q[1]), n = Math.max(1, Math.round(L / 1.9)), t = Math.atan2(r[1] - q[1], r[0] - q[0]); for (let k = 0; k < n; k++) { const f = (k + 0.5) / n; b.box(q[0] + (r[0] - q[0]) * f, y, q[1] + (r[1] - q[1]) * f, Math.min(0.55, (L / n) * 0.3), y + 1, 0.3, t, stone); } });
+  const tower = (x: number, z: number, r: number, top: number, roof = 0) => { const y0 = low(x, z), R = ring(x, z, r, 18); prism(b, ring(x, z, r + 0.5, 18), y0, y0 + 4, stone, LAYER.ashlar, 2.4, pale); prism(b, R, y0, top, stone, LAYER.ashlar, 2.4, '#8f8672'); if (roof) tube(b, x, z, top + 0.6, top + 0.6 + roof, r + 0.4, tile, 18, 0.05, LAYER.tiles); teeth(R, top); for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.4; b.box(x + Math.cos(a) * r, top - 3.4 - (i % 3) * 2.2, z + Math.sin(a) * r, 0.12, top - 2.5 - (i % 3) * 2.2, 0.38, a, '#241f1a'); } };
+  // curtain wall on the slope; the way in is between the two northern towers
+  const wall: P2[] = [[-1631, 1227], [-1610, 1244], [-1601, 1266], [-1603, 1298], [-1618, 1320], [-1638, 1322], [-1658, 1312], [-1667, 1283], [-1658, 1256], [-1643, 1235]];
+  for (let i = 0; i < wall.length - 1; i++) { const [p, q] = [wall[i], wall[i + 1]], S = new Side(b, p, q, [-1636, 1280]), y0 = Math.min(low(...p), low(...q)), top = Math.max(w.ground(...p), w.ground(...q)) + 7; S.box(0, S.L, y0, top, -1.4, 0, stone, LAYER.ashlar, 2.4, true); teeth([S.xz(0, -0.3), S.xz(S.L, -0.3)], top, true); }
+  tower(-1667, 1283, 5.2, 109); tower(-1635.4, 1227.2, 4, 101.5); tower(-1642, 1233.3, 2.6, 101.5, 2); tower(-1638, 1319, 4.4, 101, 2.4); tower(-1603, 1298, 4.6, 101.5); tower(-1602, 1264, 3.8, 101);
+  // keep
+  const K: P2[] = [[-1653.7, 1306.1], [-1657.2, 1300.4], [-1658.2, 1290.7], [-1657.6, 1280.9], [-1653.2, 1273.1], [-1648.4, 1270.2], [-1639.8, 1272.4], [-1617.5, 1296.8], [-1629.3, 1311.7], [-1636, 1315.8], [-1646.5, 1316.6]], c = mid(K), I = shrink(K, 0.42, c), top = 106.2, g = w.ground(...c);
+  K.forEach((q, i) => { const r = K[(i + 1) % K.length], S = new Side(b, q, r, c), n = Math.max(1, Math.floor(S.L / 4.6)); S.face(0, S.L, 90, 99.6, 0, stone, LAYER.ashlar, 2.4); S.band(0, S.L, 99.6, top, S.bays(0, S.L, n, 1.3), 101, 103.2, { wall: stone, layer: LAYER.ashlar, tile: 2.4, rim: pale, arch: true, frame: '#3a332b', bars: 1 }); S.box(0, S.L, top - 0.35, top, 0, 0.22, pale);
+    const A = [q[0], top + 0.9, q[1]], B = [r[0], top + 0.9, r[1]], a = I[i], d = I[(i + 1) % I.length], C = [d[0], top + 3.4, d[1]], D = [a[0], top + 3.4, a[1]], N = new THREE.Vector3(B[0] - A[0], 0, B[2] - A[2]).cross(new THREE.Vector3(D[0] - A[0], 2.5, D[2] - A[2])).normalize(); if (N.y < 0) N.negate(); b.quad(A, B, C, D, N.toArray(), S.L / 2, 4, LAYER.tiles, tile);
+    const J = new Side(b, a, d, c); J.face(0, J.L, g - 1, top + 3.4, 0, pale, LAYER.ashlar, 2.4, -1); for (let e = 1.6; e < J.L - 1; e += 3.2) for (const y of [g + 1, g + 6]) J.face(e - 0.55, e + 0.55, y, y + 1.9, -0.03, '#2a241e', LAYER.plain, 1, -1); });
+  teeth(K, top); tower(-1649, 1279, 7.4, 110, 2.6); const [fx, fz] = [-1649, 1279]; tube(b, fx, fz, 112, 120, 0.07, '#dfe2e2', 6); ['#1f8f4d', '#f4f4f0', '#c8323a'].forEach((k, i) => b.box(fx + 0.45 + i * 0.75, 118.4, fz, 0.375, 119.8, 0.015, 0, k));
+}
+
+// ---------- Park: stone frame, green bubble glass, bronze screen at the corner ----------
+function park(b: Builder, world: World, sign: Sign) {
+  const stone = '#cdbfa8', edge = '#b8a88f', sides: [P2, P2][] = [[[-306.5, 235], [-286.5, 155.8]], [[-364.3, 221.9], [-306.5, 235]]];
+  for (const [k, [p, q]] of sides.entries()) {
+    const S = new Side(b, p, q, [-325, 190]), n = Math.round(S.L / 4.9), w = S.L / n, g = Math.min(...[0, 0.5, 1].map((t) => world.ground(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)));
+    S.box(0, S.L, g + 4.7, g + 6.2, 0, 0.55, stone); S.box(0, S.L, g + 8.7, g + 9.5, 0, 0.5, stone); S.box(0, S.L, g - 0.5, g + 0.35, 0, 0.45, edge); S.face(0, S.L, g + 9.5, g + 11.9, 0.05, '#c9bda9');
+    for (let i = 0; i <= n; i++) { const a = Math.min(S.L - 0.5, Math.max(0.5, i * w)); S.box(a - 0.5, a + 0.5, g, g + 8.7, 0, 0.42, i % 2 ? stone : '#d4c7b1'); }
+    for (let i = 0; i < n; i++) for (const [y0, y1] of [[g + 0.35, g + 4.7], [g + 6.2, g + 8.7]]) { S.face(i * w + 0.5, (i + 1) * w - 0.5, y0, y1, 0.12, '#1e7f5c'); const a0 = i * w + 0.55, a1 = (i + 1) * w - 0.55; for (let r = 0, y = y0 + 0.14; y < y1 - 0.1; y += 0.26, r++) for (let a = a0 + 0.13 + (r % 2) * 0.13; a < a1 - 0.08; a += 0.26) S.face(a - 0.085, a + 0.085, y - 0.085, y + 0.085, 0.135, ['#43b98a', '#2f9f76', '#62cfa0'][(r * 5 + Math.round(a * 9)) % 3]); for (const y of [y0 + 1.2, y0 + 2.4, y0 + 3.4]) if (y < y1) S.box(i * w + 0.5, (i + 1) * w - 0.5, y - 0.03, y + 0.03, 0.12, 0.2, '#3a4340'); }
+    if (!k) { sign(S, 'park CASINÒ & HOTEL', '#eef0ec', S.L * 0.3, g + 4.95, 15, 1.35, 0.62); S.box(28.6, 31.4, g + 3.1, g + 3.35, 0.4, 2.6, '#6a5642'); S.face(29, 31, g, g + 3.1, 0.44, '#20292a'); }
+  }
+}
+
 export class Landmarks {
   readonly group = new THREE.Group();
   /** Generic buildings that are replaced here. Their walls still stop the visitor. */
@@ -379,6 +420,8 @@ export class Landmarks {
     drop([-95.8, -70.6], [-68.1, -144.2], [-131, -114.6], [-127.3, -71.6], [-139, -33.7], [-134, -52]); add(-105, -80, 80, (b) => square(b, world, sign, jets));
     drop([-182.5, -10.5], [-195.3, -11.3]); add(-185, -10, 45, (b) => eda(b, world, sign));
     drop([69.3, -302.5], [67.2, -293.8], [105.3, -259.2], [92.4, -262.5], [55.7, -304.3]); add(90, -280, 80, (b) => perla(b, sign));
+    drop([-1641.5, 1233], [-1667, 1283, 5], [-1635, 1226, 5], [-1638, 1318, 5], [-1646, 1296, 7], [-1643, 1292, 7]); add(-1640, 1280, 90, (b) => castle(b, world));
+    drop([-546, -148.2]); /* drawn in rooms.ts */ add(-310, 190, 70, (b) => park(b, world, sign));
     drop([-1034.3, 92.8], [-1033.9, 93.5], [-1021.5, 84.8]); add(-1034, 93, 70, (b) => station(b, world, sign));
     drop([-978.3, 638.2], [-972.4, 647.5]); add(-978, 640, 25, (b) => kostanjevica(b, world)); drop([131.5, -1824.8]); add(131, -1825, 25, (b) => solkan(b, world));
     drop([-762.5, 911.4], [-768, 902.4]); add(-762, 911, 20, (b) => rafut(b, world)); add(-74, -30, 12, (b) => monuments(b, world)); this.spots.at(-1)!.r = 1200;

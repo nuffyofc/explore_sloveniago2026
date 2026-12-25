@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { bar } from './landmarks';
 import type { City } from './data';
 import { Builder, LAYER } from './facades';
 import type { World } from './world';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const GLOW = new THREE.Color(4, 4, 4); // brighter than any paint: the material lights these parts at night
-const PAINT = ['#f2f2f0', '#e4e5e6', '#b9bdc0', '#8b9094', '#4d5357', '#23272a', '#1a1c1e', '#8f1d22', '#20406e', '#31597a', '#5d6b58', '#a48f73'];
+export const PAINT = ['#f2f2f0', '#e4e5e6', '#b9bdc0', '#8b9094', '#4d5357', '#23272a', '#1a1c1e', '#8f1d22', '#20406e', '#31597a', '#5d6b58', '#a48f73'];
 
 /** Splits a flat [x, z, heading, ...] list into city squares, in metres. */
 export function bySquare(c: City, list: number[], n: number) {
@@ -44,20 +45,26 @@ export class Props {
       const l = this.at[k][square]; for (let i = 0; i < l.length; i += n) f(l[i], this.world.ground(l[i], l[i + 1]), l[i + 1], (l[i + 2] * Math.PI) / 180, l[i + 3]);
     };
     each('lamps', 4, (x, y, z, h, foot) => {
-      const u = Math.sin(h), v = -Math.cos(h);
-      if (foot) { tube(b, x, z, y, y + 3.9, 0.06, '#3c4347'); tube(b, x, z, y + 3.9, y + 4.25, 0.17, GLOW); tube(b, x, z, y + 4.25, y + 4.33, 0.3, '#3c4347'); return; }
-      tube(b, x, z, y, y + 0.9, 0.11, '#7e8587'); tube(b, x, z, y + 0.9, y + 7.4, 0.07, '#7e8587');
-      b.box(x + u * 0.7, y + 7.3, z + v * 0.7, 0.04, y + 7.4, 0.75, h, '#7e8587'); b.box(x + u * 1.6, y + 7.27, z + v * 1.6, 0.15, y + 7.42, 0.38, h, '#5c6265');
-      const P = (s: number, t: number) => [x + u * (1.6 + t) + v * s, y + 7.26, z + v * (1.6 + t) - u * s];
-      b.quad(P(-0.12, -0.3), P(0.12, -0.3), P(0.12, 0.3), P(-0.12, 0.3), [0, -1, 0], 1, 1, LAYER.plain, GLOW);
+      const u = Math.sin(h), v = -Math.cos(h), P = (f: number, s: number, t: number) => [x + u * f + v * s, y + t, z + v * f - u * s];
+      if (foot) { // park lamp: slim dark column, lit ring under a flat hat
+        const dark = '#33393c'; tube(b, x, z, y, y + 0.05, 0.17, '#5a6063', 8); tube(b, x, z, y + 0.05, y + 0.9, 0.075, dark, 8, 0.07); tube(b, x, z, y + 0.9, y + 3.75, 0.055, dark, 8, 0.045); for (let i = 0; i < 3; i++) { const a = h + i * 2.0944; bar(b, [x + Math.cos(a) * 0.05, y + 3.72, z + Math.sin(a) * 0.05], [x + Math.cos(a) * 0.24, y + 4.12, z + Math.sin(a) * 0.24], 0.012, dark, 4); }
+        tube(b, x, z, y + 3.78, y + 4.08, 0.07, GLOW, 8, 0.1); tube(b, x, z, y + 4.1, y + 4.16, 0.3, dark, 12, 0.31); tube(b, x, z, y + 4.16, y + 4.24, 0.31, dark, 12, 0.08); return;
+      }
+      const zinc = '#8b9294', head = '#4d5356'; // street lamp: tapered zinc pole, arm in a bow, flat LED head
+      tube(b, x, z, y, y + 0.04, 0.2, '#777d7f', 8); tube(b, x, z, y + 0.04, y + 1.3, 0.095, zinc, 8, 0.09); tube(b, x, z, y + 1.3, y + 6.8, 0.082, zinc, 8, 0.05); b.box(x + u * 0.09, y + 0.55, z + v * 0.09, 0.045, y + 0.95, 0.012, h, '#6d7375'); let p = P(0, 0, 6.78);
+      for (let i = 1; i <= 4; i++) { const t = i / 4, q = P(1.35 * t * t * 0.55 + 1.35 * t * 0.45, 0, 6.78 + 0.72 * Math.sin(t * 1.5708)); bar(b, p, q, 0.05 - t * 0.012, zinc, 6); p = q; }
+      const W = (t: number) => 0.09 + 0.08 * Math.sin(t * 2.4 + 0.5); for (let i = 0; i < 4; i++) { const s = i / 4, e = s + 0.25, f0 = 1.3 + s * 0.72, f1 = 1.3 + e * 0.72, a = W(s), c = W(e); b.quad(P(f0, -a, 7.53), P(f1, -c, 7.55), P(f1, c, 7.55), P(f0, a, 7.53), [0, 1, 0], 1, 1, LAYER.plain, head); b.quad(P(f0, -a, 7.46), P(f1, -c, 7.48), P(f1, c, 7.48), P(f0, a, 7.46), [0, -1, 0], 1, 1, LAYER.plain, i ? GLOW : head); for (const k of [-1, 1]) b.quad(P(f0, a * k, 7.46), P(f1, c * k, 7.48), P(f1, c * k, 7.55), P(f0, a * k, 7.53), [v * k, 0, -u * k], 1, 1, LAYER.plain, head); }
+      b.quad(P(2.02, -W(1), 7.48), P(2.02, W(1), 7.48), P(2.02, W(1), 7.55), P(2.02, -W(1), 7.55), [u, 0, v], 1, 1, LAYER.plain, head);
     });
-    each('bench', 3, (x, y, z, h) => {
-      const at = (s: number, f: number): [number, number] => [x + Math.cos(h) * s + Math.sin(h) * f, z + Math.sin(h) * s - Math.cos(h) * f];
-      for (const s of [-0.65, 0.65]) { const [a, c] = at(s, 0); b.box(a, y, c, 0.04, y + 0.42, 0.2, h, '#3f4548'); const [d, e] = at(s, -0.22); b.box(d, y, e, 0.03, y + 0.85, 0.03, h, '#3f4548'); }
-      for (const f of [-0.14, 0, 0.14]) { const [a, c] = at(0, f); b.box(a, y + 0.42, c, 0.85, y + 0.46, 0.055, h, '#8a5f3a'); }
-      for (const k of [0.58, 0.74]) { const [a, c] = at(0, -0.2); b.box(a, y + k, c, 0.85, y + k + 0.1, 0.02, h, '#8a5f3a'); }
+    each('bench', 3, (x, y, z, h) => { // timber slats on cast legs, seat and back in one curve
+      const at = (s: number, f: number, t: number) => [x + Math.cos(h) * s + Math.sin(h) * f, y + t, z + Math.sin(h) * s - Math.cos(h) * f], iron = '#2f3537', curve = [[0.25, 0.43], [0.15, 0.445], [0.04, 0.435], [-0.07, 0.42], [-0.17, 0.43], [-0.235, 0.53], [-0.27, 0.65], [-0.3, 0.77], [-0.325, 0.88]];
+      for (const s of [-0.72, 0.72]) { for (let i = 1; i < curve.length; i++) bar(b, at(s, curve[i - 1][0], curve[i - 1][1] - 0.025), at(s, curve[i][0], curve[i][1] - 0.025), 0.02, iron, 4); bar(b, at(s, 0.2, 0.42), at(s, 0.25, 0), 0.026, iron, 5); bar(b, at(s, -0.16, 0.42), at(s, -0.28, 0), 0.026, iron, 5); bar(b, at(s, 0.21, 0.2), at(s, -0.21, 0.2), 0.015, iron, 4); bar(b, at(s, 0.22, 0.43), at(s, 0.2, 0.65), 0.018, iron, 4); bar(b, at(s, 0.21, 0.65), at(s, -0.27, 0.68), 0.022, iron, 5); }
+      curve.forEach(([f, t], i) => { const [p, q] = [curve[Math.max(0, i - 1)], curve[Math.min(curve.length - 1, i + 1)]], L = Math.hypot(q[0] - p[0], q[1] - p[1]), df = (q[0] - p[0]) / L, dt = (q[1] - p[1]) / L, C = ['#8c6038', '#96693f', '#825734'][(i * 5) % 3], w = 0.042, m = 0.014, c = (s: number, a: number, n: number) => at(s, f + df * a + dt * n, t + dt * a - df * n), up = at(0, dt, -df).map((k, j) => k - at(0, 0, 0)[j]);
+        b.quad(c(-0.9, -w, m), c(0.9, -w, m), c(0.9, w, m), c(-0.9, w, m), up, 1, 1, LAYER.plain, C); b.quad(c(-0.9, -w, -m), c(0.9, -w, -m), c(0.9, w, -m), c(-0.9, w, -m), up.map((k) => -k), 1, 1, LAYER.plain, C); const e = at(0, df, dt).map((k, j) => k - at(0, 0, 0)[j]); for (const k of [-1, 1]) b.quad(c(-0.9, w * k, -m), c(0.9, w * k, -m), c(0.9, w * k, m), c(-0.9, w * k, m), e.map((g) => g * k), 1, 1, LAYER.plain, C); });
     });
-    each('waste_basket', 3, (x, y, z) => { tube(b, x, z, y + 0.2, y + 0.85, 0.2, '#3f5a49'); tube(b, x, z, y, y + 0.2, 0.05, '#3c4347'); tube(b, x, z, y + 0.85, y + 0.9, 0.23, '#2c3a33'); });
+    each('waste_basket', 3, (x, y, z, h) => { // round steel bin with timber staves and a rain hood
+      tube(b, x, z, y, y + 0.06, 0.16, '#4b5254', 10); tube(b, x, z, y + 0.06, y + 0.8, 0.185, '#2b3032', 12, 0.205); for (let i = 0; i < 12; i++) { const a = h + (i / 12) * 6.28319; b.box(x + Math.cos(a) * 0.215, y + 0.12, z + Math.sin(a) * 0.215, 0.012, y + 0.76, 0.045, a, i % 2 ? '#86603c' : '#7b5636'); } for (const t of [0.8, 0.1]) tube(b, x, z, y + t, y + t + 0.035, 0.235, '#5d6567', 14); for (const k of [-1, 1]) bar(b, [x + Math.cos(h) * 0.19 * k, y + 0.82, z + Math.sin(h) * 0.19 * k], [x + Math.cos(h) * 0.19 * k, y + 1.02, z + Math.sin(h) * 0.19 * k], 0.012, '#5d6567', 4); tube(b, x, z, y + 1.02, y + 1.09, 0.24, '#4b5254', 14, 0.1);
+    });
     each('recycling', 3, (x, y, z, h) => ['#2f6db0', '#d9b21f', '#3c7d48'].forEach((c, i) => { const s = (i - 1) * 1.45, a = x + Math.cos(h) * s, d = z + Math.sin(h) * s; b.box(a, y + 0.1, d, 0.62, y + 1.2, 0.5, h, '#6d7477'); b.box(a, y + 1.2, d, 0.65, y + 1.34, 0.53, h, c); }));
     for (const k of ['bicycle_parking', 'bicycle_rental'] as const) each(k, 3, (x, y, z, h) => {
       for (let i = -2; i <= 2; i++) { const a = x + Math.cos(h) * i * 0.8, c = z + Math.sin(h) * i * 0.8, u = Math.sin(h) * 0.35, v = -Math.cos(h) * 0.35; tube(b, a - u, c - v, y, y + 0.8, 0.025, '#9aa1a4'); tube(b, a + u, c + v, y, y + 0.8, 0.025, '#9aa1a4'); b.box(a, y + 0.77, c, 0.025, y + 0.82, 0.37, h, '#9aa1a4'); }
@@ -77,7 +84,7 @@ export function tube(b: Builder, x: number, z: number, lo: number, hi: number, r
 }
 
 /** Parked car, nose towards -z. White parts take the paint colour. */
-function carGeometry() {
+export function carGeometry() {
   const b = new Builder(), W = '#ffffff', G = '#1c2327', K = '#17191a';
   const flip = (p: number[]) => [-p[0], p[1], p[2]];
   const both = (a: number[], c: number[], d: number[], e: number[], n: number[], col: string) => { b.quad(a, c, d, e, n, 1, 1, LAYER.plain, col); b.quad(flip(a), flip(c), flip(d), flip(e), [-n[0], n[1], n[2]], 1, 1, LAYER.plain, col); };

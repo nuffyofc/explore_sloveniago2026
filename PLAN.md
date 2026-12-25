@@ -9,6 +9,8 @@ Free, non-commercial tourist app. Runs in a browser on desktop and phone, no ins
 4. **Open the place in Google Maps** for live hours, photos and menus.
 5. Use it in Slovene, Italian or English.
 
+Added since: free camera, the pool, Perla and Park interiors, a flat and lift in Eda, wind and seasons, buses on real lines, film cameras, shopfronts from the map, and the wider map with Gorizia, Šempeter and Vrtojba.
+
 Not in version 1: photographed shopfronts, small shops, live bus positions, traffic, sound, multiplayer.
 
 ## Area
@@ -43,6 +45,7 @@ three.js app: terrain, buildings, trees, walking, taxi, cards
 - **Ground:** photo colour underneath, with streets, pavements and crossings painted on top. No separate road meshes, so no flicker.
 - **Buildings:** real footprint and measured height. Pitched roof where the scan shows one. Roof colour from the photo. Windows are drawn by building type and are not real facades. The best-known buildings are modelled by hand in `src/landmarks.ts`.
 - **Bridges:** separate decks, because the scan removes them. The Solkan bridge is modelled by hand.
+- **Road map:** every drivable street is in one connected network of junctions and stopping points at most about 25 m apart. A and B can be any of them, any of 550 named streets, or any listed place.
 - **Taxi:** route search over the street network, respecting one-way streets and avoiding hairpins. The path keeps to the right-hand lane, rounds every corner and sets the speed from the bend.
 - **Speed:** squares ahead load first, only trees in view are drawn, and forest outside the town keeps a third of its trees. The view distance shortens by itself on slow devices.
 
@@ -63,4 +66,4 @@ Phones get a shorter view distance, no shadows and fewer trees.
 5. **Phone.** Check: touch controls and layout at phone size, and the targets above.
 
 ## Later
-Photographed shopfronts, bus timetables (national feed needs a registered account), smaller businesses, audio stories, street-level view of the Gorizia side.
+More rooms to walk through: bars, pubs, city restaurants and a roof terrace. More 3D models from the owner. Real photos of shop interiors where the business has them.

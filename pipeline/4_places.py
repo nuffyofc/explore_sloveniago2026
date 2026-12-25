@@ -48,6 +48,16 @@ P = [
     ("ikarus", A, 4800477267, "Spomenik Edvardu Rusjanu", None, None, None,
      ("Spomenik letalskemu pionirju, ki je leta 1909 pri Gorici poletel s svojim letalom Eda.", "Monumento al pioniere dell'aviazione che nel 1909 volò vicino a Gorizia con il suo aereo Eda.", "Monument to the aviation pioneer who flew his own aeroplane, the Eda, near Gorizia in 1909.")),
     # ---- larger businesses
+    ("epic", A, 36352892, "EPIC", None, None, "https://www.go2025.eu/en",
+     ("Središče o življenju ob meji ob železnici, s stalno razstavo Mesto na meji.", "Centro sulla vita al confine, con la mostra permanente Città sul confine.", "A centre about life on the border, beside the railway, with the permanent exhibition City on the Border.")),
+    ("super-8", A, 36352891, "Super 8", None, None, "https://culture.si/en/Super_8",
+     ("Prenovljena železniška stavba ob Trgu Evrope, odprta avgusta 2025.", "Edificio ferroviario rinnovato accanto a Piazza Transalpina, aperto nell'agosto 2025.", "Renovated railway building beside Europe Square, opened in August 2025.")),
+    ("trznica", A, 1249165302, "Mestna tržnica", None, None, None,
+     ("Pokrita mestna tržnica.", "Il mercato coperto della città.", "The covered town market.")),
+    ("kajak-center", A, 1551752260, "Kajak center Solkan", None, None, None,
+     ("Tu se začnejo spusti po Soči. V bližini poleti skačejo z elastiko s 55 metrov visokega cestnega mostu.", "Da qui partono le discese sull'Isonzo. D'estate, dal vicino ponte stradale alto 55 metri, si salta con l'elastico.", "Kayak trips on the Soča start here. In summer people bungee jump from the road bridge nearby, 55 metres high.")),
+    ("sabotin", A, (45.98280, 13.63440), "Sabotin, razgled", None, None, "https://www.thewalkofpeace.com/locations2/outdoor-museum-sabotin-the-park-of-peace/",
+     ("Razgled s pobočja Sabotina. Vrh na 609 metrih je muzej na prostem s kavernami in rovi iz prve svetovne vojne.", "Vista dal fianco del Sabotino. La cima, a 609 metri, è un museo all'aperto con caverne e gallerie della Grande Guerra.", "The view from the side of Sabotin. The top, at 609 metres, is an open-air museum of First World War caverns and tunnels.")),
     ("qlandia", B, 7395436, "Supernova Qlandia", "Mo-Fr 09:00-21:00; Sa 08:00-21:00; Su,PH off; Dec 24 08:00-17:00; Dec 31 08:00-17:00", "official", "https://www.supernova-novagorica.si/delovni-cas/",
      ("Največje nakupovalno središče v mestu, z Intersparom. Posamezne trgovine imajo lahko drugačen čas.", "Il principale centro commerciale della città, con Interspar. I singoli negozi possono avere orari diversi.", "The town's main shopping centre, with an Interspar. Individual shops may keep other hours.")),
     ("supernova-solkan", B, 1570404117, "Supernova (Solkan)", "Mo-Fr 09:00-21:00; Sa 08:00-21:00; Su,PH off", "osm", None,
@@ -66,15 +76,16 @@ P = [
     ("perla", B, 427629561, "Perla, Casinò & Hotel", "24/7", "osm", "https://www.hit.si/", ("Velika igralnica in hotel. Restavracije imajo svoj čas.", "Grande casinò e hotel. I ristoranti hanno orari propri.", "Large casino and hotel. Its restaurants keep their own hours.")),
     ("park", B, 149669929, "Park, Casinò & Hotel", None, None, "https://www.hit.si/", ("Igralnica in hotel na Delpinovi.", "Casinò e hotel in Delpinova.", "Casino and hotel on Delpinova.")),
     ("hotel-sabotin", B, 332715188, "Hotel Sabotin", None, None, "https://hotelsabotin.com", ("Hotel v Solkanu.", "Hotel a Solkan.", "Hotel in Solkan.")),
+    ("bazen", B, 1256029163, "Bazen Nova Gorica", None, None, "https://www.sz-ng.si/", ("Pokriti bazen ob stadionu, odprt leta 2022: osem prog in premično dno.", "Piscina coperta accanto allo stadio, aperta nel 2022: otto corsie e fondo mobile.", "Indoor pool by the stadium, opened in 2022: eight lanes and a movable floor.")),
     ("eda", B, 428023034, "Eda center", None, None, None, ("Poslovna stolpnica s trgovinami, imenovana po letalu Eda.", "Torre commerciale e di uffici, che prende il nome dall'aereo Eda.", "Office and shopping tower named after the Eda aeroplane.")),
     ("avtobusna-postaja", B, 149669932, "Avtobusna postaja", None, None, "https://www.nomago.si/", ("Glavna avtobusna postaja za mestne in medkrajevne linije.", "Autostazione principale per linee urbane e interurbane.", "Main station for town and long-distance buses.")),
 ]
 
 els = {x["id"]: x for x in json.load(open(RAW / "osm.json", encoding="utf-8"))["elements"]}
 out = []
-VIEW = {"trg-evrope": [-1090, 72], "kolodvor": [-1090, 84], "solkanski-most": [204, -2470], "kostanjevica": [-995, 673], "vila-rafut": [-792, 892], "bevkov-trg": [-91, -160], "mestna-hisa": [62, -48], "sng": [55, -32], "knjiznica": [100, -68], "solkan": [97, -1844], "eda": [-128, 22], "perla": [8, -292]}  # open river bank below the arch
+VIEW = {"sabotin": [-1085, -3048], "trg-evrope": [-1090, 72], "kolodvor": [-1090, 84], "solkanski-most": [204, -2470], "kostanjevica": [-995, 673], "vila-rafut": [-792, 892], "bevkov-trg": [-91, -160], "mestna-hisa": [62, -48], "sng": [55, -32], "knjiznica": [100, -68], "solkan": [97, -1844], "eda": [-128, 22], "perla": [8, -292]}  # open river bank below the arch
 for i, cat, oid, name, hours, src, link, text in P:
-    x = els[oid]
+    x = {"lat": oid[0], "lon": oid[1]} if isinstance(oid, tuple) else els[oid]
     if "lat" in x:
         lat, lon = x["lat"], x["lon"]
     else:

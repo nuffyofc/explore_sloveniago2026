@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { makeCity } from '../src/data';
+import { Builder } from '../src/facades';
+import { EDA, fronts, Side } from '../src/landmarks';
 import { along, World } from '../src/world';
 
 const raw = (f: string) => { const b = readFileSync(`public/data/${f}`); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
@@ -63,5 +65,22 @@ describe('city', () => {
       expect(Math.min(...t.v)).toBeGreaterThan(0);
     }
   });
+  it('taxi drives between any two points on the road map', () => {
+    const net = w.network(), ends = net.junctions; expect(ends.length).toBeGreaterThan(1500); expect(w.streets().length).toBeGreaterThan(300); let seed = 11; const rnd = (n: number) => (seed = (seed * 16807) % 2147483647) % n;
+    for (let k = 0; k < 250; k++) {
+      const a = w.nearestTaxi(-4000 + rnd(6000), -2700 + rnd(8000)), b = k % 2 ? ends[rnd(ends.length)] : w.nearestTaxi(-4000 + rnd(6000), -2700 + rnd(8000)); if (a === b) continue;
+      const r = w.route(a, b); expect(r, `${a} to ${b}`).not.toBeNull(); const t = w.track(r!); expect(t.length).toBeGreaterThan(0); expect(Math.hypot(t.x[t.x.length - 1] - w.nx(b), t.z[t.z.length - 1] - w.nz(b))).toBeLessThan(4);
+      for (let i = 1; i < t.x.length; i++) expect(t.d[i] - t.d[i - 1]).toBeLessThan(5);
+    }
+  }, 40000);
   it('chosen viewpoints are outdoors', () => { for (const p of picks) if (p.view) expect(w.insideBuilding(p.view[0], p.view[1]), p.id).toBe(false); });
+});
+
+describe('hand-made landmarks', () => {
+  it('stand on the ground after every map rebuild', () => {
+    expect(city.base).toBe(50); // their heights are counted from here
+    for (const f of fronts) { const x = (f.a[0] + f.b[0]) / 2, z = (f.a[1] + f.b[1]) / 2, room = f.top - w.ground(x, z); expect(room, `front at ${x},${z}`).toBeGreaterThan(1.8); expect(room, `front at ${x},${z}`).toBeLessThan(9); }
+    const gate = new Side(new Builder(), ...EDA.lift, [-185, -10]), [x, , z] = gate.p(gate.L / 2, 0, 2.4); // where the visitor steps out of the lift
+    expect(Math.abs(w.ground(x, z) - EDA.ground)).toBeLessThan(1);
+  });
 });

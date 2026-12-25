@@ -43,6 +43,6 @@ def tile(en):
 
 if __name__ == "__main__":
     tiles = [(e, n) for e in range(E_MIN // 1000, E_MAX // 1000 + 1) for n in range(N_MIN // 1000, N_MAX // 1000 + 1)]
-    with ProcessPoolExecutor(5) as ex:
+    with ProcessPoolExecutor(2) as ex:
         for m in ex.map(tile, tiles):
             print(m, flush=True)

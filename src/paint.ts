@@ -34,6 +34,13 @@ export class Painter {
     return p;
   }
 
+  /** Where grass grows, on a 1 m grid, with its colour: 4 bytes per cell, the last one says yes. */
+  private lawn(photo: HTMLCanvasElement, mask: HTMLCanvasElement) {
+    const n = 256, get = (c: HTMLCanvasElement) => { const v = document.createElement('canvas'); v.width = v.height = n; const q = v.getContext('2d', { willReadFrequently: true })!; q.drawImage(c, 0, 0, n, n); return q.getImageData(0, 0, n, n).data; }, a = get(photo), b = get(mask), lin = (v: number) => (v / 255) ** 2.2;
+    for (let i = 0; i < a.length; i += 4) { const r = lin(a[i]), g = lin(a[i + 1]), l = lin(a[i + 2]) * 0.72, lum = r * 0.3 + g * 0.55 + l * 0.15; a[i + 3] = b[i] < 60 && b[i + 1] < 60 && b[i + 2] < 60 && ((g - Math.max(r, l)) / (lum + 0.01) > 0.03 || lum < 0.05) ? 255 : 0; }
+    return a;
+  }
+
   /** Photo of the land, and a mask. Red asphalt, green paving, red+green gravel, blue water; blue on top of a surface is paint, kerb or sleepers. */
   async paint(i: number, j: number, size: number) {
     const im = await this.photo(i, j), c = this.city, x0 = c.x0 + i * c.chunk, z0 = c.z0 + j * c.chunk, n = j * c.nx + i;
@@ -73,6 +80,6 @@ export class Painter {
       stroke((q, w) => (big.test(q) && !w.o && W(w) >= 6 ? 0.15 : 0), PAINT, [3, 3], 'butt');
       stroke((_, w) => (w.z ? 3.2 : 0), ASPH, [], 'butt'); stroke((_, w) => (w.z ? 3 : 0), PAINT, [0.5, 0.5], 'butt');
     }
-    return { photo: h.canvas, mask: g.canvas };
+    return { photo: h.canvas, mask: g.canvas, lawn: size >= 1024 ? this.lawn(h.canvas, g.canvas) : null };
   }
 }

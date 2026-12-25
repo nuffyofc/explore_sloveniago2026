@@ -2,9 +2,9 @@ import * as THREE from 'three';
 
 /** Shared by every material, so the whole city changes together. */
 export const env = {
-  night: { value: 0 }, wet: { value: 0 }, time: { value: 0 }, day: { value: new THREE.Color(1, 1, 1) },
+  night: { value: 0 }, wet: { value: 0 }, time: { value: 0 }, day: { value: new THREE.Color(1, 1, 1) }, snow: { value: 0 }, autumn: { value: 0 }, flakes: { value: 0 }, wind: { value: 0 }, drift: { value: 0 },
 };
-export interface Weather { hour: number; clouds: number; rain: number; fog: number }
+export interface Weather { hour: number; clouds: number; rain: number; fog: number; wind: number }
 
 const LAT = (45.956 * Math.PI) / 180, DECL = (3 * Math.PI) / 180, NOON = 13.1; // mid September, summer time
 /** Unit vector to the sun. x east, y up, z south. */
@@ -47,9 +47,9 @@ void main(){
     float m = dot(d, moonDir); c += vec3(.85, .9, 1.) * smoothstep(.99985, .9999, m) * night * 1.4 * (1. - clouds);
   }
   float hazeUp = smoothstep(.0, .16, d.y);
-  { vec2 q = d.xz / (d.y + .2) * .8 + time * .002; float ci = fb3(q * vec2(1.1, 4.2) + fb3(q * 2.) * 1.3); c = mix(c, mix(c, low * 1.12 + sunCol * .14, .75), smoothstep(.46, .82, ci) * hazeUp * .5 * (1. - night * .7) * smoothstep(0., .15, clouds + .1)); } // thin high cloud
+  { vec2 q = d.xz / (d.y + .2) * .8 + time * .006; float ci = fb3(q * vec2(1.1, 4.2) + fb3(q * 2.) * 1.3); c = mix(c, mix(c, low * 1.12 + sunCol * .14, .75), smoothstep(.46, .82, ci) * hazeUp * .5 * (1. - night * .7) * smoothstep(0., .15, clouds + .1)); } // thin high cloud
   if (d.y > .012 && clouds > .01) { // heaped clouds: density towards the sun decides light and shade
-    vec2 p = d.xz / (d.y + .11) * 1.15 + time * .006, warp = vec2(fb3(p * .55), fb3(p * .55 + 9.)) * .9, sd = normalize(sunDir.xz + 1e-4) * .16;
+    vec2 p = d.xz / (d.y + .11) * 1.15 + time * .018, warp = vec2(fb3(p * .55), fb3(p * .55 + 9.)) * .9, sd = normalize(sunDir.xz + 1e-4) * .16;
     float lo = 1. - clouds * .9, f = fbm(p + warp) * 1.3 + clouds * .13, cover = smoothstep(lo, lo + .2 + clouds * .12, f), deep = smoothstep(lo, lo + .55, f);
     float ahead = smoothstep(lo, lo + .5, fb3(p + warp + sd) * 1.3 + clouds * .13), shade = clamp(deep * .55 + ahead * .5, 0., 1.);
     vec3 grey3 = vec3(dot(low, vec3(.33))), base = mix(low, grey3, .7), lit = base * 1.28 + sunCol * (.5 * up + .3) * (1. - clouds * .72), dark = mix(base, vec3(dot(top, vec3(.33))), .45) * mix(.78, .5, clouds) + sunCol * .03;
@@ -69,8 +69,8 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
-/** x, z, height above sea, half width in metres: Sabotin, Sveta Gora, Škabrijel, Trnovo plateau, Brda, Karst. */
-const PEAKS = [[-1212, -3475, 609, 1500], [538, -4365, 682, 900], [2233, -2246, 646, 1300], [9500, -4200, 1250, 7000], [-7500, -4500, 420, 5000], [1500, 8500, 300, 7000]];
+/** x, z, height above sea, half width in metres: the high mountains beyond the modelled land. Krn, Matajur, Triglav, Kanin, Nanos. */
+const PEAKS = [[600, -34400, 2244, 3600], [-9100, -28400, 1642, 3000], [14800, -47000, 2864, 5000], [-13500, -44500, 2587, 6000], [30000, 18500, 1262, 5000], [22000, -12000, 1495, 6000]];
 
 export class Sky {
   readonly dome: THREE.Mesh;
@@ -78,7 +78,7 @@ export class Sky {
   readonly sunColor = new THREE.Color();
   readonly lightDir = new THREE.Vector3(0, 1, 0);
   base = 0; sunPower = 0; ambient = 0; fogFar = 1;
-  private u = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, moonDir: { value: new THREE.Vector3(-0.35, 0.62, 0.7).normalize() }, clouds: { value: 0 }, night: env.night, time: env.time, haze: { value: 0 }, disc: { value: 1 }, peaks: { value: PEAKS.map(() => new THREE.Vector4(0, -1, 0, 0.2)) } };
+  private u = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, moonDir: { value: new THREE.Vector3(-0.35, 0.62, 0.7).normalize() }, clouds: { value: 0 }, night: env.night, time: env.drift, haze: { value: 0 }, disc: { value: 1 }, peaks: { value: PEAKS.map(() => new THREE.Vector4(0, -1, 0, 0.2)) } };
   private soft = { value: new THREE.Color() }; // light from the sky is less blue than the sky looks
   private pmrem: THREE.PMREMGenerator;
   private room = new THREE.Scene();
@@ -114,7 +114,7 @@ export class Sky {
     this.lightDir.normalize();
     this.ambient = 1 + over * 0.15;
     this.haze.copy(u.low.value);
-    this.fogFar = Math.min(1, Math.exp(-w.fog * 3.4) * (1 - w.rain * 0.5));
+    this.fogFar = 15000 * Math.exp(-w.fog * 5.4) * (1 - w.rain * 0.72);
     const key = `${(w.hour * 12) | 0}|${(clouds * 20) | 0}|${(w.rain * 20) | 0}|${(w.fog * 20) | 0}`;
     if (key !== this.last && now - this.lastAt > 250) { // refresh reflections only when the sky really changed
       this.last = key; this.lastAt = now;
@@ -126,15 +126,15 @@ export class Sky {
 /** Streaks in a box that travels with the camera. */
 export class Rain {
   readonly mesh: THREE.LineSegments;
-  private u = { time: env.time, eye: { value: new THREE.Vector3() }, amount: { value: 0 }, tint: { value: new THREE.Color() } };
+  private u = { time: env.time, wind: env.wind, drift: env.drift, eye: { value: new THREE.Vector3() }, flakes: env.flakes, amount: { value: 0 }, tint: { value: new THREE.Color() } };
   constructor(n: number) {
     const p = new Float32Array(n * 6), e = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) { const q = [Math.random(), Math.random(), Math.random()]; p.set([...q, ...q], i * 6); e[i * 2 + 1] = 1; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('tail', new THREE.BufferAttribute(e, 1));
     this.mesh = new THREE.LineSegments(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: this.u,
-      vertexShader: 'attribute float tail; uniform float time, amount; uniform vec3 eye; varying float vA; void main(){ vec3 size = vec3(26., 16., 26.); vec3 p = position * size; p.y -= time * (15. + position.x * 5.); p.x += time * 1.4; p = mod(p - eye, size) - size * .5 + eye; p += vec3(-.05, .62, 0.) * tail; vA = (1. - tail * .7) * step(fract(position.x * 91.7 + position.y * 37.3), amount) * smoothstep(13., 7., length(p.xz - eye.xz)); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }',
-      fragmentShader: 'uniform vec3 tint; varying float vA; void main(){ if (vA < .01) discard; gl_FragColor = vec4(tint, vA * .34); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }',
+      vertexShader: 'attribute float tail; uniform float time, amount, flakes, wind, drift; uniform vec3 eye; varying float vA; void main(){ vec3 size = vec3(26., 16., 26.); vec3 p = position * size; p.y -= time * mix(15. + position.x * 5., 1.1 + position.x * .5, flakes); p.x += mix(drift * 6., drift * 2.2 + sin(time * .7 + position.z * 40.) * .5, flakes); p = mod(p - eye, size) - size * .5 + eye; p += mix(vec3(-.06 - wind * .64, .62, 0.), vec3(.03, .035, 0.), flakes) * tail; vA = (1. - tail * .7) * step(fract(position.x * 91.7 + position.y * 37.3), amount) * smoothstep(13., 7., length(p.xz - eye.xz)); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }',
+      fragmentShader: 'uniform vec3 tint; uniform float flakes; varying float vA; void main(){ if (vA < .01) discard; gl_FragColor = vec4(tint, vA * mix(.34, .95, flakes)); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }',
     }));
     this.mesh.frustumCulled = false; this.mesh.visible = false;
   }
