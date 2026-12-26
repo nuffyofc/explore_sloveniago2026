@@ -9,7 +9,7 @@ Free, non-commercial tourist app. Runs in a browser on desktop and phone, no ins
 4. **Open the place in Google Maps** for live hours, photos and menus.
 5. Use it in Slovene, Italian or English.
 
-Added since: free camera, the pool, Perla and Park interiors, a flat and lift in Eda, wind and seasons, buses on real lines, film cameras, shopfronts from the map, and the wider map with Gorizia, Šempeter and Vrtojba.
+Added since: free camera, the pool, Perla and Park interiors, a lift and a full-floor home with a balcony all round in Eda, wind and seasons, buses on real lines, film cameras, shopfronts from the map, and the wider map with Gorizia, Šempeter and Vrtojba.
 
 Not in version 1: photographed shopfronts, small shops, live bus positions, traffic, sound, multiplayer.
 

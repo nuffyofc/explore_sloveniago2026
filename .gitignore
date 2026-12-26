@@ -6,3 +6,4 @@ data/
 .claude/
 __pycache__/
 *.log
+media/

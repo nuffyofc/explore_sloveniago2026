@@ -11,9 +11,10 @@ interface Band { wall?: string; layer?: number; tile?: number; depth?: number; f
 export const fronts: { a: P2; b: P2; inside: P2; top: number }[] = [];
 const rnd = (a: number, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
-/** The apartment on the top floor of Eda, on the side that looks over the city. The tower leaves a real opening there. */
+/** The apartment is the whole top floor of Eda. The tower leaves that floor open; eda.ts builds its glass, core and rooms.
+ *  `glass` is the outline of the rooms and `edge` of the slab, in metres along the city side and out from it. */
 const EDA_T: P2[] = [[-214.8, 21.2], [-210.6, 22.4], [-192, 15.5], [-175.8, -39.3], [-195.3, -45]];
-export const EDA = { k: 0.766, floor: 105.87, high: 2.55, from: 14, to: 30, lift: [[-157.7, -27.2], [-155.9, -34.6]] as [P2, P2], ground: 46.42 };
+export const EDA = { k: 0.766, floor: 105.87, high: 2.7, glass: [[-11.3, -15.1], [-11.3, -13.27], [-1.37, 0], [47, 0], [47, -15.1]] as P2[], edge: [[-12.8, -16.6], [-12.75, -12.7], [-2.2, 1.38], [48.5, 1.38], [48.45, -16.65]] as P2[], lift: [[-157.7, -27.2], [-155.9, -34.6]] as [P2, P2], ground: 46.42 };
 export const edaSide = (b: Builder) => { const c = mid(EDA_T), A = shrink(EDA_T, EDA.k, c); return new Side(b, A[2], A[3], c); };
 
 /** One side of a building. a runs along it, d points outwards, y is height. */
@@ -263,9 +264,9 @@ function eda(b: Builder, w: World, sign: Sign) {
   const T = EDA_T, tc = mid(T), fl = 11, h = 3.45, k = (y: number) => 1 - ((y - y1) / 53) * 0.13; prism(b, shrink(T, 0.93, tc), y1, y1 + 3.2, '#fff', LAYER.curtain, 3.2, null); let y = y1 + 3.2; lid(b, shrink(T, k(y), tc), y, -1, white);
   for (let f = 0; f < fl; f++, y += h) { const A = shrink(T, k(y), tc), B = shrink(T, k(y + h), tc); A.forEach((q, i) => { const j = (i + 1) % A.length, L = Math.hypot(A[j][0] - q[0], A[j][1] - q[1]), s = new Side(b, q, A[j], tc), N = [s.p(0, 0, 1)[0] - q[0], 0, s.p(0, 0, 1)[2] - q[1]], m = Math.max(1, Math.round(L / 3)), v = f * 3 + i * 17; b.tri([q[0], y, q[1]], [A[j][0], y, A[j][1]], [B[j][0], y + h, B[j][1]], N, [[v, f], [v + m, f], [v + m, f + 1]], LAYER.frit, '#fff'); b.tri([q[0], y, q[1]], [B[j][0], y + h, B[j][1]], [B[i][0], y + h, B[i][1]], N, [[v, f], [v + m, f + 1], [v, f + 1]], LAYER.frit, '#fff'); }); }
   for (let f = 0; f < 4; f++, y += 3.1) {
-    const O = shrink(T, k(y) + 0.012, tc), home = f === 3, G = shrink(T, home ? EDA.k : k(y) - 0.11, tc); prism(b, O, y, y + 0.32, white, LAYER.plain, 1, '#d9d7d0', true);
-    if (home) G.forEach((q, i) => { const s = new Side(b, q, G[(i + 1) % G.length], tc); for (const [a0, a1] of i === 2 ? [[0, EDA.from], [EDA.to, s.L]] : [[0, s.L]]) s.face(a0, a1, y + 0.32, y + 3.1, 0, '#fff', LAYER.curtain, 2.8); }); else prism(b, G, y + 0.32, y + 3.1, '#fff', LAYER.curtain, 2.8, null);
-    O.forEach((q, i) => { const s = new Side(b, q, O[(i + 1) % O.length], tc); s.box(0, s.L, y + 1.25, y + 1.32, -0.12, -0.06, '#b9bfc1', LAYER.plain, 1, true); for (let a = 0; a < s.L; a += 5.5) if (!home || i !== 2 || a < 15 || a > 33) s.box(a, a + 0.18, y + 0.3, y + 3.1, -1.6, -0.1, white, LAYER.plain, 1, true); });
+    const O = shrink(T, k(y) + 0.012, tc), home = f === 3, G = shrink(T, k(y) - 0.11, tc); prism(b, O, y, y + 0.32, white, LAYER.plain, 1, '#d9d7d0', true);
+    if (!home) prism(b, G, y + 0.32, y + 3.1, '#fff', LAYER.curtain, 2.8, null);
+    O.forEach((q, i) => { const s = new Side(b, q, O[(i + 1) % O.length], tc); s.box(0, s.L, y + 1.25, y + 1.32, -0.12, -0.06, '#b9bfc1', LAYER.plain, 1, true); if (!home) for (let a = 0; a < s.L; a += 5.5) s.box(a, a + 0.18, y + 0.3, y + 3.1, -1.6, -0.1, white, LAYER.plain, 1, true); });
   }
   prism(b, shrink(T, k(y) + 0.02, tc), y, y + 0.5, white, LAYER.plain, 1, '#b9b7b1', true); prism(b, shrink(T, 0.4, tc), y + 0.5, y + 3, '#c9cccd'); void c;
   sign(S, 'EDA CENTER', '#4a5255', 34, y1 - 1.15, 6, 0.9, 0.83);
