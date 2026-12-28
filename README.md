@@ -40,6 +40,9 @@
 - The fountain on Piazza della Vittoria stands in the right place.
 - Nights are brighter, so the streets are easier to see.
 - Wrongly placed shops on Bevkov trg were moved and got their real signs.
+- You can look around and walk while the TV or computer keeps playing.
+- The TV in the apartment is much bigger, and nothing stands in front of it.
+- The odd streaks of light in the night sky are gone.
 
 ### Gameplay shorts
 | Take a taxi | Two cities from above | Live at the top |

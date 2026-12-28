@@ -163,8 +163,8 @@ function start(city: City) {
   const homeOffer = () => (eda.inside === 'flat' ? home.offer(eda.spot[0], eda.spot[1]) : null);
   canvas.addEventListener('wheel', (e) => { if (mode === 'walk' || (mode === 'bike' && first)) zoomGoal = Math.min(9, Math.max(1, zoomGoal * (e.deltaY < 0 ? 1.18 : 1 / 1.18))); else if (mode === 'bike') zoomOut = Math.min(2.6, Math.max(0.6, zoomOut * (e.deltaY > 0 ? 1.1 : 1 / 1.1))); if ((mode === 'taxi' && shot > 1) || (mode === 'train' && tv === 'out')) zoomOut = Math.min(2.6, Math.max(0.6, zoomOut * (e.deltaY > 0 ? 1.1 : 1 / 1.1))); }, { passive: true });
   addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => { keys.clear(); release(); });
   const drags = new Map<number, [number, number]>();
+  addEventListener('blur', () => { keys.clear(); drags.clear(); release(); });
   const release = () => { stick.id = -1; stick.x = stick.y = 0; knob.classList.remove('on'); };
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);

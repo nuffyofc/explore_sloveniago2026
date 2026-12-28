@@ -25,7 +25,7 @@ h1, h2 { line-height: 1.1; text-wrap: balance; }
 
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
-#ui > .pins, #ui > .caption, #ui > .gps { pointer-events: none; }
+#ui > .pins, #ui > .caption, #ui > .gps, #ui > .tube:not(.big) { pointer-events: none; } /* a set playing in the room must not catch the mouse */
 body:not(.started) .bar { visibility: hidden; } body:not(.riding) .gps { display: none; }
 
 .bar { position: absolute; top: calc(var(--gap) + var(--t)); left: calc(var(--gap) + var(--l)); right: calc(var(--gap) + var(--r)); display: flex; gap: 8px; pointer-events: none !important; }
