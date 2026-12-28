@@ -13,15 +13,15 @@
 | ![Transalpina](docs/gifs/transalpina.gif) | ![Day to night](docs/gifs/day-to-night.gif) |
 
 ## What's new (December 2026)
-![Bevkov trg with the ice rink and the big tree at night](docs/bevkov-trg-night.jpg)
+![Bevkov trg with the ice rink and the big tree at night](docs/gifs/bevkov-trg.gif)
 
 | Piazza della Vittoria, Gorizia | Galleria Bombi, the tunnel under the castle hill |
 |---|---|
-| ![Piazza della Vittoria](docs/piazza-vittoria.jpg) | ![Galleria Bombi](docs/bombi.jpg) |
+| ![Piazza della Vittoria](docs/piazza-vittoria.jpg) | ![Galleria Bombi](docs/gifs/bombi.gif) |
 | **The train between Nova Gorica and Šempeter** | **Inside the train** |
-| ![Train](docs/train.jpg) | ![Train interior](docs/train-inside.jpg) |
+| ![Train](docs/gifs/train.gif) | ![Train interior](docs/train-inside.jpg) |
 | **By bicycle** | **At home in Eda center** |
-| ![Bicycle](docs/bike.jpg) | ![Apartment](docs/eda-living.jpg) |
+| ![Bicycle](docs/gifs/bicycle.gif) | ![Apartment](docs/gifs/apartment.gif) |
 | **The apartment at night** | **Lights on the balcony** |
 | ![Apartment at night](docs/eda-night.jpg) | ![Balcony](docs/eda-balcony.jpg) |
 
@@ -43,6 +43,15 @@
 - You can look around and walk while the TV or computer keeps playing.
 - The TV in the apartment is much bigger, and nothing stands in front of it.
 - The odd streaks of light in the night sky are gone.
+
+## Screenshots
+| Bevkov trg at night | The ice rink | Bevkov trg in the snow | Solkan bridge |
+|---|---|---|---|
+| ![Bevkov trg at night](docs/shots/01-bevkov-trg-tree-night.jpg) | ![The ice rink](docs/shots/02-ice-rink-night.jpg) | ![Bevkov trg in the snow](docs/shots/03-ice-rink-snow.jpg) | ![Solkan bridge](docs/shots/04-solkan-bridge.jpg) |
+| **Gorizia castle** | **Sant'Ignazio, Gorizia** | **Galleria Bombi** | **Nova Gorica in the evening** |
+| ![Gorizia castle](docs/shots/05-gorizia-castle.jpg) | ![Sant'Ignazio, Gorizia](docs/shots/06-piazza-vittoria.jpg) | ![Galleria Bombi](docs/shots/07-galleria-bombi.jpg) | ![Nova Gorica in the evening](docs/shots/08-city-at-dusk.jpg) |
+| **At home in Eda center** | **The balcony** | **By bicycle** | **The train to Šempeter** |
+| ![At home in Eda center](docs/shots/09-apartment-night.jpg) | ![The balcony](docs/shots/10-balcony-night.jpg) | ![By bicycle](docs/shots/11-bicycle.jpg) | ![The train to Šempeter](docs/shots/12-train.jpg) |
 
 ### Gameplay shorts
 | Take a taxi | Two cities from above | Live at the top |
