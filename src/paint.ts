@@ -64,7 +64,7 @@ export class Painter {
     };
     const W = (w: Way) => w.w / 10, big = /primary|secondary|tertiary|trunk/, street = /primary|secondary|tertiary|trunk|residential|unclassified|living_street|service|busway/;
     const ASPH = '#f00', PAINT = '#f0f', PAVE = '#0f0', KERB = '#0ff', GRAVEL = '#ff0', WOOD = '#fff';
-    stroke((q) => (q === 'rail' ? 4 : 0), GRAVEL); if (m >= 2) stroke((q) => (q === 'rail' ? 2.6 : 0), WOOD, [0.26, 0.38], 'butt');
+    stroke((q) => (q === 'rail' ? 4 : 0), GRAVEL); if (m >= 2) stroke((q, w) => (q === 'rail' && !w.r ? 2.6 : 0), WOOD, [0.26, 0.38], 'butt');
     stroke((q, w) => (q === 'track' || q === 'path' ? W(w) : 0), GRAVEL);
     stroke((q, w) => (q === 'footway' || q === 'steps' || q === 'pedestrian' ? W(w) + 0.24 : 0), KERB); stroke((q, w) => (q === 'footway' || q === 'steps' || q === 'pedestrian' ? W(w) : 0), PAVE);
     stroke((q) => (q === 'steps' ? 2 : 0), KERB, [0.12, 0.28], 'butt');

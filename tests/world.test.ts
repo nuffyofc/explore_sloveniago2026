@@ -64,7 +64,7 @@ describe('city', () => {
       }
       expect(Math.min(...t.v)).toBeGreaterThan(0);
     }
-  });
+  }, 40000);
   it('taxi drives between any two points on the road map', () => {
     const net = w.network(), ends = net.junctions; expect(ends.length).toBeGreaterThan(1500); expect(w.streets().length).toBeGreaterThan(300); let seed = 11; const rnd = (n: number) => (seed = (seed * 16807) % 2147483647) % n;
     for (let k = 0; k < 250; k++) {

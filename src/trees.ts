@@ -1,4 +1,7 @@
+import { TUNNEL, tunnelAt } from './bombi';
 import * as THREE from 'three';
+import { TREE } from './bevkov';
+import { RINK } from './world';
 import type { City } from './data';
 import type { World } from './world';
 
@@ -40,6 +43,8 @@ export class Trees {
   }
   /** Trees standing between a viewpoint and its sight are left out, so the sight can be seen. */
   private blocks(x: number, z: number) {
+    if (Math.hypot(x - RINK.x, z - RINK.z) < 17 || Math.hypot(x - TREE.x, z - TREE.z) < 9) return true;
+    { const q = tunnelAt(x, z); if (Math.abs(q.o) < 8.5 && ((q.t > -45 && q.t < 5) || (q.t > TUNNEL.L - 5 && q.t < TUNNEL.L + 26))) return true; }
     for (const p of this.city.places) if (p.view) {
       const [vx, vz] = p.view, dx = p.x - vx, dz = p.z - vz, L = Math.hypot(dx, dz), a = ((x - vx) * dx + (z - vz) * dz) / L, off = Math.abs((x - vx) * dz - (z - vz) * dx) / L;
       const open = p.id === 'sabotin'; // a lookout: the whole slope in front is clear

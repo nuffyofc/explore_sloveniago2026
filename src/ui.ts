@@ -18,12 +18,12 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<
   return e;
 }
 const icon = (p: string) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = `<path d="${p}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`; return s; };
-const ICON = { fly: 'M12 12m-3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0M9.5 9.5 6 6M14.5 9.5 18 6M9.5 14.5 6 18M14.5 14.5 18 18M7 5a2.5 2.5 0 1 0-2.5 2.5M19.500 7.500A2.500 2.500 0 1 0 17 5M4.500 16.500A2.500 2.500 0 1 0 7 19M17 19a2.500 2.500 0 1 0 2.500-2.500', menu: 'M4 8h16M4 16h16', taxi: 'M5 17H3v-5l2-5h14l2 5v5h-2M5 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0M15 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0M9 17h6M4 12h16M10 7V4h4v3', fast: 'M4 6l7 6-7 6zM13 6l7 6-7 6z', skip: 'M5 5l10 7-10 7zM19 5v14', cam: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', out: 'M14 4h5v16h-5M4 12h11M11 8l4 4-4 4', list: 'M4 6h16M4 12h16M4 18h10', map: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14', x: 'M6 6l12 12M18 6 6 18', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19' };
+const ICON = { train: 'M7 3h10a2 2 0 0 1 2 2v10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V5a2 2 0 0 1 2-2zM5 11h14M9 14.500h.01M15 14.500h.01M8 18l-2 3M16 18l2 3', seat: 'M7 4v9h9M7 13l-1 3h11v-3M8 16v4M15 16v4', horn: 'M4 10v4h3l10 4V6L7 10zM20 9v6', bike: 'M6 17m-4 0a4 4 0 1 0 8 0 4 4 0 1 0-8 0M18 17m-4 0a4 4 0 1 0 8 0 4 4 0 1 0-8 0M6 17l4-8h6l2 8M10 9l3 8h-7M8.500 9H11M16 9l-1-3h-2', sound: 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11', auto: 'M12 3l3 6 6 1-4.500 4 1 6-5.500-3-5.500 3 1-6L3 10l6-1z', fly: 'M12 12m-3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0M9.5 9.5 6 6M14.5 9.5 18 6M9.5 14.5 6 18M14.5 14.5 18 18M7 5a2.5 2.5 0 1 0-2.5 2.5M19.500 7.500A2.500 2.500 0 1 0 17 5M4.500 16.500A2.500 2.500 0 1 0 7 19M17 19a2.500 2.500 0 1 0 2.500-2.500', menu: 'M4 8h16M4 16h16', taxi: 'M5 17H3v-5l2-5h14l2 5v5h-2M5 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0M15 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0M9 17h6M4 12h16M10 7V4h4v3', fast: 'M4 6l7 6-7 6zM13 6l7 6-7 6z', skip: 'M5 5l10 7-10 7zM19 5v14', cam: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', out: 'M14 4h5v16h-5M4 12h11M11 8l4 4-4 4', list: 'M4 6h16M4 12h16M4 18h10', map: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14', x: 'M6 6l12 12M18 6 6 18', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19' };
 
 /** What the sliders change. The scene reads it every frame. */
 export interface SkyState { hour: number; clouds: number; rain: number; fog: number; wind: number; auto: boolean; season: number; era: number; cycle: boolean; dayMinutes: number }
 export interface Actions {
-  startWalk(): void; startTour(): void; taxi(p: Place): void; jump(p: Place): void; faster(): void; skip(): void; getOut(): void; trip(a: Place | null, b: Place): void; snap(x: number, z: number): Place; plan(a: Place | null, b: Place): Track | null; network(): { lines: string; dots: string }; streets(): Place[]; view(): void; fly(): void; enter(id: string): void; weather(): Promise<void>; era(): void; here(): { x: number; z: number; heading: number };
+  startWalk(): void; startTour(): void; taxi(p: Place): void; jump(p: Place): void; faster(): void; skip(): void; getOut(): void; trip(a: Place | null, b: Place, bike?: boolean): void; bike(): void; bikeTo(p: Place): void; bikeAuto(): void; train(): void; trainAuto(): void; trainSeat(): void; horn(): void; sound(): boolean; quiet(): boolean; snap(x: number, z: number): Place; plan(a: Place | null, b: Place): Track | null; network(): { lines: string; dots: string }; streets(): Place[]; view(): void; fly(): void; enter(id: string): void; weather(): Promise<void>; era(): void; here(): { x: number; z: number; heading: number };
 }
 export interface Ride { target: Place; minutes: number; boost: number; inside: boolean; tour: boolean; film: boolean }
 
@@ -87,7 +87,7 @@ export class UI {
   /** The one menu. Everything else on the screen stays out of the way. */
   openMenu() {
     const go = (f: () => void) => () => { this.dialog.close(); f(); }, item = (i: string, k: Key, f: () => void) => el('button', { onclick: go(f) }, icon(i), t(k));
-    this.sheet(t('menu'), el('div', { class: 'tiles' }, item(ICON.list, 'places', () => this.openList()), item(ICON.map, 'roads', () => this.openMap()), item(ICON.taxi, 'startTour', () => this.act.startTour()), item(ICON.fly, 'fly', () => { this.dialog.close(); this.act.fly(); }), item(ICON.sun, 'sky', () => this.openSky())), this.langs(), el('p', { class: 'muted' }, t(this.touch ? 'helpTouch' : 'helpKeys')));
+    this.sheet(t('menu'), el('div', { class: 'tiles' }, item(ICON.list, 'places', () => this.openList()), item(ICON.map, 'roads', () => this.openMap()), item(ICON.taxi, 'startTour', () => this.act.startTour()), item(ICON.bike, 'bike', () => this.act.bike()), item(ICON.train, 'train', () => this.act.train()), item(ICON.sound, this.act.quiet() ? 'soundOn' : 'soundOff', () => { this.act.sound(); }), item(ICON.fly, 'fly', () => { this.dialog.close(); this.act.fly(); }), item(ICON.sun, 'sky', () => this.openSky())), this.langs(), el('p', { class: 'muted' }, t(this.touch ? 'helpTouch' : 'helpKeys')));
     this.dialog.classList.add('small');
   }
 
@@ -155,6 +155,7 @@ export class UI {
     const q = encodeURIComponent(p.cat === 'stop' ? `${p.lat},${p.lon}` : `${p.name} Nova Gorica`);
     kids.push(el('div', { class: 'acts' },
       el('button', { class: 'taxi', onclick: () => { this.closeCard(); this.act.taxi(p); } }, t('taxiHere')),
+      el('button', { onclick: () => { this.closeCard(); this.act.bikeTo(p); } }, t('bikeHere')),
       el('button', { onclick: () => { this.closeCard(); this.act.jump(p); } }, t('walkHere')), ['eda', 'perla', 'park', 'bazen'].includes(p.id) && el('button', { onclick: () => { this.closeCard(); this.act.enter(p.id); } }, t(p.id === 'eda' ? 'enterEda' : (`enter_${p.id}` as Key)))),
       el('p', { class: 'links' }, el('a', { href: `https://www.google.com/maps/search/?api=1&query=${q}`, target: '_blank', rel: 'noopener' }, t(p.cat === 'stop' ? 'googleStop' : 'google')),
         p.link && el('a', { href: p.link, target: '_blank', rel: 'noopener' }, t('site'))));
@@ -231,11 +232,11 @@ export class UI {
     const NS = 'http://www.w3.org/2000/svg', shape = (tag: string, cls: string) => { const e = document.createElementNS(NS, tag); e.setAttribute('class', cls); return e; }, draw = shape('svg', 'way'), roads = shape('path', 'roads'), dots = shape('path', 'dots'), under = shape('polyline', 'under'), way = shape('polyline', 'path'), net = this.act.network();
     draw.setAttribute('viewBox', `${c.x0} ${c.z0} ${c.nx * c.chunk} ${c.nz * c.chunk}`); roads.setAttribute('d', net.lines); dots.setAttribute('d', net.dots); draw.append(roads, dots, under, way);
     const line = (r: { x: number[]; z: number[] } | null) => { const q = r ? r.x.filter((_, i) => i % 3 === 0 || i === r.x.length - 1).map((x, i) => `${x.toFixed(0)},${r.z[Math.min(i * 3, r.z.length - 1)].toFixed(0)}`).join(' ') : ''; for (const e of [under, way]) e.setAttribute('points', q); };
-    const flagA = el('i', { class: 'flag a', hidden: 'hidden' }, 'A'), flagB = el('i', { class: 'flag b', hidden: 'hidden' }, 'B'), rowA = el('button', { class: 'end', onclick: () => { turn = 'a'; if (ends.a) ends.a = null; show(); } }), rowB = el('button', { class: 'end', onclick: () => { turn = 'b'; show(); } }), sum = el('span', { class: 'sum', 'aria-live': 'polite' }), drive = el('button', { class: 'taxi', onclick: () => { const { a, b } = ends; if (!b) return; this.dialog.close(); this.act.trip(a, b); } }, t('drive')), about = el('button', { onclick: () => { const p = ends[turn] ?? ends.b; if (p && p.cat !== 'road') { this.dialog.close(); this.openCard(p); } } }, t('about'));
+    const flagA = el('i', { class: 'flag a', hidden: 'hidden' }, 'A'), flagB = el('i', { class: 'flag b', hidden: 'hidden' }, 'B'), rowA = el('button', { class: 'end', onclick: () => { turn = 'a'; if (ends.a) ends.a = null; show(); } }), rowB = el('button', { class: 'end', onclick: () => { turn = 'b'; show(); } }), sum = el('span', { class: 'sum', 'aria-live': 'polite' }), drive = el('button', { class: 'taxi', onclick: () => { const { a, b } = ends; if (!b) return; this.dialog.close(); this.act.trip(a, b); } }, t('drive')), cycle = el('button', { onclick: () => { const { a, b } = ends; if (!b) return; this.dialog.close(); this.act.trip(a, b, true); } }, t('bike')), about = el('button', { onclick: () => { const p = ends[turn] ?? ends.b; if (p && p.cat !== 'road') { this.dialog.close(); this.openCard(p); } } }, t('about'));
     const show = () => {
       const { a, b } = ends, title = (p: Place) => p.name || t('road'); rowA.replaceChildren(el('b', {}, 'A'), el('small', {}, t('from')), el('span', {}, a ? title(a) : t('myPlace'))); rowB.replaceChildren(el('b', {}, 'B'), el('small', {}, t('to')), el('span', {}, b ? title(b) : t('pick'))); rowA.setAttribute('aria-pressed', String(turn === 'a')); rowB.setAttribute('aria-pressed', String(turn === 'b'));
       for (const [f, p] of [[flagA, a], [flagB, b]] as const) { f.hidden = !p; if (p) f.setAttribute('style', at(p.x, p.z)); }
-      const r = b ? this.act.plan(a, b) : null; line(r ?? (b ? null : this.route)); sum.textContent = !b ? t('routeHelp') : r && r.length > 5 ? `${(r.length / 1000).toFixed(1)} km · ${Math.max(1, Math.round(r.length / 8 / 60))} ${t('minutes')}` : t('noRoute'); drive.disabled = !r || r.length <= 5; const p = ends[turn] ?? b; about.hidden = !p || p.cat === 'road';
+      const r = b ? this.act.plan(a, b) : null; line(r ?? (b ? null : this.route)); sum.textContent = !b ? t('routeHelp') : r && r.length > 5 ? `${(r.length / 1000).toFixed(1)} km · ${Math.max(1, Math.round(r.length / 8 / 60))} ${t('minutes')}` : t('noRoute'); drive.disabled = cycle.disabled = !r || r.length <= 5; const p = ends[turn] ?? b; about.hidden = !p || p.cat === 'road';
     };
     const choose = (p: Place) => { ends[turn] = p; if (turn === 'a' && !ends.b) turn = 'b'; show(); };
     const board = el('div', { class: 'board' }, el('img', { src: mapUrl(), alt: '', draggable: 'false' }), draw, ...pins.map((q) => q.b).reverse(), flagA, flagB, el('i', { class: 'me', style: `${at(h.x, h.z)};rotate:${h.heading}rad`, title: t('you') })), scroll = el('div', { class: 'scroll' }, board);
@@ -260,7 +261,7 @@ export class UI {
       if (hands.size === 2) { const [a, b] = [...hands.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), r = scroll.getBoundingClientRect(); if (gap) setZoom((zoom * d) / gap, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); gap = d; }
     });
     for (const n of ['pointerup', 'pointercancel', 'pointerleave'] as const) scroll.addEventListener(n, (e) => { hands.delete(e.pointerId); gap = 0; });
-    this.sheet(t('roads'), el('div', { class: 'trip' }, el('div', { class: 'ends' }, rowA, rowB), el('div', { class: 'tripend' }, sum, about, drive)), el('div', { class: 'mapwrap' }, scroll, el('div', { class: 'gpskeys mapkeys' }, el('button', { 'aria-label': t('zoomIn'), onclick: () => setZoom(zoom * 1.5) }, '+'), el('button', { 'aria-label': t('zoomOut'), onclick: () => setZoom(zoom / 1.5) }, '−'))));
+    this.sheet(t('roads'), el('div', { class: 'trip' }, el('div', { class: 'ends' }, rowA, rowB), el('div', { class: 'tripend' }, sum, about, cycle, drive)), el('div', { class: 'mapwrap' }, scroll, el('div', { class: 'gpskeys mapkeys' }, el('button', { 'aria-label': t('zoomIn'), onclick: () => setZoom(zoom * 1.5) }, '+'), el('button', { 'aria-label': t('zoomOut'), onclick: () => setZoom(zoom / 1.5) }, '−'))));
     show(); setZoom(goal ? 2.4 : 2); const [a, b] = this.pct(goal?.x ?? h.x, goal?.z ?? h.z), H = (board.offsetWidth * c.nz) / c.nx;
     scroll.scrollTo((board.offsetWidth * a) / 100 - scroll.clientWidth / 2, (H * b) / 100 - scroll.clientHeight / 2);
   }
@@ -284,6 +285,17 @@ export class UI {
   }
 
   // ---------- taxi ----------
+  private biking = '';
+  /** The same slim bar for the bicycle: where it is going, self-riding, view, get off. */
+  setBike(b: { target: Place | null; minutes: number; first: boolean } | null) {
+    const key = b ? `${b.target?.id}|${b.first}|${lang}` : ''; if (b?.target) { const m = `${b.minutes} ${t('minutes')}`; if (this.eta.textContent !== m) this.eta.textContent = m; } if (key === this.biking) return; this.biking = key; if (!b && this.lastRide) return; this.ride.hidden = !b; document.body.classList.toggle('riding', !!b); if (!b) return;
+    const key_ = (i: string, k: Key, f: () => void, on = false) => el('button', { class: 'icon', 'aria-label': t(k), title: t(k), 'aria-pressed': String(on), onclick: f }, icon(i)); this.ride.replaceChildren(el('strong', {}, b.target ? b.target.name || t('road') : t('bike')), ...(b.target ? [this.eta] : []), key_(ICON.auto, b.target ? 'bikeManual' : 'bikeAuto', () => this.act.bikeAuto(), !!b.target), key_(ICON.cam, 'camera', () => this.act.view(), b.first), key_(ICON.out, 'getOff', () => this.act.getOut()));
+  }
+  /** And for the train: destination and minutes, levers, camera, seat, horn, out. */
+  setTrain(b: { to: string; minutes: number; auto: boolean; view: string; still: boolean } | null) {
+    const key = b ? `train|${b.to}|${b.auto}|${b.view}|${b.still}|${lang}` : ''; if (b) { const m = `${b.minutes} ${t('minutes')}`; if (this.eta.textContent !== m) this.eta.textContent = m; } if (key === this.biking) return; this.biking = key; this.ride.hidden = !b; document.body.classList.toggle('riding', !!b); if (!b) return;
+    const k = (i: string, n: Key, f: () => void, on = false) => el('button', { class: 'icon', 'aria-label': t(n), title: t(n), 'aria-pressed': String(on), onclick: f }, icon(i)); this.ride.replaceChildren(el('strong', {}, b.to), this.eta, k(ICON.auto, b.auto ? 'trainDrive' : 'trainAuto', () => this.act.trainAuto(), !b.auto), k(ICON.cam, 'camera', () => this.act.view(), b.view !== 'seat'), k(ICON.seat, 'trainSeat', () => this.act.trainSeat()), k(ICON.horn, 'trainHorn', () => this.act.horn()), k(ICON.out, b.still ? 'getOut' : 'trainOff', () => this.act.getOut()));
+  }
   setRide(r: Ride | null, force = false) {
     const o = this.lastRide;
     if (!force && r && o && r.target === o.target && r.minutes === o.minutes && r.boost === o.boost && r.inside === o.inside && r.tour === o.tour && r.film === o.film) return;
@@ -294,9 +306,9 @@ export class UI {
     this.ride.replaceChildren(el('strong', {}, r.target.name), this.eta, key(ICON.fast, `${t('faster')} ${r.boost}×`, this.act.faster, r.boost > 1), key(ICON.skip, t('skip'), this.act.skip), key(ICON.cam, t('camera'), this.act.view), key(ICON.out, t('getOut'), this.act.getOut));
   }
   /** One plain button for a place the visitor is in or at, such as a lift. */
-  offer(text: string | null, f: () => void = () => {}) { if ((this.near.textContent || null) === text && !this.near.hidden === !!text) return; this.near.hidden = !text; this.near.textContent = text ?? ''; this.near.onclick = f; }
+  offer(text: string | null, f: () => void = () => {}) { this.near.onclick = f; if ((this.near.textContent || null) === text && !this.near.hidden === !!text) return; this.near.hidden = !text; this.near.textContent = text ?? ''; this.near.onclick = f; }
   say(title: string, text = '', seconds = 9) {
-    this.caption.replaceChildren(el('strong', {}, title), text && el('span', {}, text) || '');
+    this.caption.replaceChildren(el('strong', {}, title), text && ' ', text && el('span', {}, text) || '');
     this.caption.classList.add('on'); clearTimeout(this.captionTimer);
     this.captionTimer = window.setTimeout(() => this.caption.classList.remove('on'), seconds * 1000);
   }

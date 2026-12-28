@@ -1,5 +1,8 @@
+import { cutHill, pave, TUNNEL, tunnelAt } from './bombi';
 import type { City, Place, Way } from './data';
 
+/** The ice rink on Bevkov trg: middle, direction of its long side, half length and half width, height of the ice. gate = side with the way in. */
+export const RINK = { x: -105.6, z: -149.8, ux: -0.2425, uz: 0.9702, l: 11.5, w: 7, y: 46.66, gate: 0 };
 export interface Deck { ax: number; ay: number; az: number; bx: number; by: number; bz: number; w: number; rail: boolean; foot: boolean }
 const CELL = 16;
 const key = (i: number, j: number) => i * 4096 + j;
@@ -17,9 +20,9 @@ export class World {
   taxi: Set<number>;
 
   constructor(readonly city: City) {
-    this.taxi = new Set(city.taxi);
+    cutHill(city); pave(city); this.taxi = new Set(city.taxi);
     this.buildWalls();
-    this.buildDecks();
+    this.buildDecks(); this.rink();
     this.buildStreets();
   }
   nx(i: number) { return this.city.nodes[i * 2] / 10; }
@@ -71,8 +74,21 @@ export class World {
     return (this.inCell.get(this.cellOf(x, z)) ?? []).some((n) => { const b = this.city.buildings[n]; return (canopies || b.k !== 6) && hit(b.p) && !(b.h ?? []).some(hit); });
   }
 
+  /** On the ice of the rink? */
+  onIce(x: number, z: number) { const dx = x - RINK.x, dz = z - RINK.z; return Math.abs(dx * RINK.ux + dz * RINK.uz) < RINK.l && Math.abs(dz * RINK.ux - dx * RINK.uz) < RINK.w; }
+  /** A wall of its own, such as the boards round the rink. */
+  private fence(ax: number, az: number, bx: number, bz: number) { this.cells(ax, az, bx, bz, 1, (k) => { const l = this.walls.get(k); l ? l.push(ax, az, bx, bz) : this.walls.set(k, [ax, az, bx, bz]); }); }
+  private rink() {
+    const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, o]) => [RINK.x + RINK.ux * a * RINK.l - RINK.uz * o * RINK.w, RINK.z + RINK.uz * a * RINK.l + RINK.ux * o * RINK.w]);
+    for (let i = 0; i < 6; i++) { const a = i * 1.0472, e = a + 1.0472; this.fence(-95 + Math.cos(a) * 1.55, -136.4 + Math.sin(a) * 1.55, -95 + Math.cos(e) * 1.55, -136.4 + Math.sin(e) * 1.55); } // round the foot of the tree
+    c.forEach((p, i) => { const q = c[(i + 1) % 4], at = (t: number) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], L = Math.hypot(q[0] - p[0], q[1] - p[1]); for (const [s, e] of i === RINK.gate ? [[0, 0.5 - 1.2 / L], [0.5 + 1.2 / L, 1]] : [[0, 1]]) { const u = at(s), v = at(e); this.fence(u[0], u[1], v[0], v[1]); } });
+  }
+
   /** Move a walker of radius r, sliding along walls. Long moves are cut up so nobody tunnels through. */
-  slide(x: number, z: number, dx: number, dz: number, r: number): [number, number] {
+  slide(x: number, z: number, dx: number, dz: number, r: number, y = 1e9): [number, number] {
+    { // inside Galleria Bombi, or at its stone front
+      const a = tunnelAt(x, z), b = tunnelAt(x + dx, z + dz), L = TUNNEL.L, W = TUNNEL.half - r - 0.15; if (y < b.y + 4) { const was = a.t > 0 && a.t < L, now = b.t > -0.4 && b.t < L + 0.4; if (was && Math.abs(a.o) <= TUNNEL.half) { const o = Math.max(-W, Math.min(W, b.o)); return [TUNNEL.ax + TUNNEL.ux * b.t - TUNNEL.uz * o, TUNNEL.az + TUNNEL.uz * b.t + TUNNEL.ux * o]; } if (now && Math.abs(b.o) < 8.6 && Math.abs(b.o) > W) return [x, z]; if (now && Math.abs(b.o) <= W) return [x + dx, z + dz]; }
+    }
     const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (r * 0.8)));
     for (let s = 0; s < n; s++) {
       const px = x, pz = z;
@@ -132,6 +148,8 @@ export class World {
 
   /** Height to stand on: a bridge deck if we are already about level with it, else the ground. */
   floor(x: number, z: number, y: number) {
+    { const q = tunnelAt(x, z); if (q.t > -0.3 && q.t < TUNNEL.L + 0.3 && Math.abs(q.o) < TUNNEL.half && y < q.y + 4) return q.y; }
+    if (this.onIce(x, z)) return RINK.y;
     let h = this.ground(x, z);
     for (const d of this.deckCell.get(this.cellOf(x, z)) ?? []) {
       const ex = d.bx - d.ax, ez = d.bz - d.az, t = Math.min(1, Math.max(0, ((x - d.ax) * ex + (z - d.az) * ez) / (ex * ex + ez * ez || 1)));
@@ -250,15 +268,21 @@ export class World {
   }
 
   /** The railway between two points, one place per two metres, over bridges at their own height. */
-  rail(a: [number, number], b: [number, number]): Track {
+  rail(a: [number, number], b: [number, number], holes: number[][] = [], own = false): Track {
     const kind = this.city.kinds.indexOf('rail'), adj = new Map<number, [number, number][]>(), add = (p: number, q: number, d: number) => { const l = adj.get(p); l ? l.push([q, d]) : adj.set(p, [[q, d]]); };
     for (const w of this.city.ways) if (w.k === kind) for (let s = 1; s < w.i.length; s++) { const p = w.i[s - 1], q = w.i[s], d = Math.hypot(this.nx(p) - this.nx(q), this.nz(p) - this.nz(q)); add(p, q, d); add(q, p, d); }
     const close = ([x, z]: [number, number]) => { let best = 1e9, n = -1; for (const i of adj.keys()) { const d = Math.hypot(this.nx(i) - x, this.nz(i) - z); if (d < best) { best = d; n = i; } } return n; };
-    const from = close(a), to = close(b), g = new Map([[from, 0]]), prev = new Map<number, number>(), open = new Set([from]);
+    const from = close(a), to = close(b), under = new Set<number>();
+    { // the map leaves out the tunnel under Kostanjevica: where the line breaks off, join the two nearest loose ends
+      const reach = (s: number) => { const l = new Set([s]), q = [s]; while (q.length) for (const [n] of adj.get(q.pop()!) ?? []) if (!l.has(n)) { l.add(n); q.push(n); } return l; }, A = reach(from);
+      if (!A.has(to)) { const loose = (l: Set<number>) => [...l].filter((i) => adj.get(i)!.length === 1); let best = 1e9, p = -1, q = -1; const B = loose(reach(to)); for (const i of loose(A)) for (const j of B) { const d = Math.hypot(this.nx(i) - this.nx(j), this.nz(i) - this.nz(j)); if (d < best) { best = d; p = i; q = j; } } if (best < 400) { add(p, q, best); add(q, p, best); under.add(p).add(q); } }
+    }
+    const g = new Map([[from, 0]]), prev = new Map<number, number>(), open = new Set([from]);
     while (open.size) { let n = -1, m = 1e18; for (const i of open) if (g.get(i)! < m) { m = g.get(i)!; n = i; } open.delete(n); if (n === to) break; for (const [q, d] of adj.get(n) ?? []) if (m + d < (g.get(q) ?? 1e18)) { g.set(q, m + d); prev.set(q, n); open.add(q); } }
-    const nodes = [to]; while (prev.has(nodes[0])) nodes.unshift(prev.get(nodes[0])!); const x: number[] = [], y: number[] = [], z: number[] = [], h = (i: number) => this.nodeY.get(i); let carry = 0;
-    for (let i = 1; i < nodes.length; i++) { const p = nodes[i - 1], q = nodes[i], ax = this.nx(p), az = this.nz(p), bx = this.nx(q), bz = this.nz(q), L = Math.hypot(bx - ax, bz - az) || 1, over = h(p) !== undefined && h(q) !== undefined; let s = carry; for (; s < L; s += 2) { const t = s / L, X = ax + (bx - ax) * t, Z = az + (bz - az) * t; x.push(X); z.push(Z); y.push(over ? h(p)! + (h(q)! - h(p)!) * t : this.ground(X, Z)); } carry = s - L; }
+    const nodes = [to]; while (prev.has(nodes[0])) nodes.unshift(prev.get(nodes[0])!); if (own) { const on = new Set(nodes); for (const w of this.city.ways) if (w.k === kind && w.i.filter((i) => on.has(i)).length > 1) w.r = 1; } const x: number[] = [], y: number[] = [], z: number[] = [], h = (i: number) => this.nodeY.get(i); let carry = 0;
+    for (let i = 1; i < nodes.length; i++) { const p = nodes[i - 1], q = nodes[i], ax = this.nx(p), az = this.nz(p), bx = this.nx(q), bz = this.nz(q), L = Math.hypot(bx - ax, bz - az) || 1, tunnel = under.has(p) && under.has(q), over = h(p) !== undefined && h(q) !== undefined, y0 = tunnel ? this.ground(ax, az) : over ? h(p)! : 0, y1 = tunnel ? this.ground(bx, bz) : over ? h(q)! : 0; if (tunnel) holes.push([ax, y0, az, bx, y1, bz]); let s = carry; for (; s < L; s += 2) { const t = s / L, X = ax + (bx - ax) * t, Z = az + (bz - az) * t; x.push(X); z.push(Z); y.push(over || tunnel ? y0 + (y1 - y0) * t : own ? Math.max(this.ground(X, Z), this.ground(X + 1.7, Z), this.ground(X - 1.7, Z), this.ground(X, Z + 1.7), this.ground(X, Z - 1.7)) + 0.04 : this.ground(X, Z)); } carry = s - L; }
     const n = x.length, sm = (v: number[], r: number) => v.map((_, i) => { const k = Math.min(r, i, n - 1 - i); let t = 0; for (let j = i - k; j <= i + k; j++) t += v[j]; return t / (2 * k + 1); }), Y = sm(sm(y, 5), 5), d = [0]; for (let i = 1; i < n; i++) d.push(d[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]));
+    if (own) { const low = y.map((v, i) => Math.min(0.5, Math.max(0, v - Y[i]))), wide = low.map((_, i) => Math.max(...low.slice(Math.max(0, i - 8), i + 9))); sm(wide, 8).forEach((v, i) => { Y[i] += v; }); } // a low embankment where the ground is bumpy
     return { x: sm(x, 3), y: Y, z: sm(z, 3), d, v: d.map(() => 8.5), length: d[n - 1], turns: [] };
   }
 

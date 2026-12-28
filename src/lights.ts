@@ -1,0 +1,20 @@
+import * as THREE from 'three';
+import type { City } from './data';
+import { env } from './sky';
+import type { World } from './world';
+
+/** Headlights and tail lights that travel on the far streets at night. Close by, real cars take over. */
+export class FarLights {
+  readonly points: THREE.Points; private lanes: { x: number[]; y: number[]; z: number[]; d: number[]; L: number }[] = []; private cars: { l: number; s: number; v: number; dir: number; seg: number }[] = []; private pos: Float32Array; private dir: Float32Array; private fade: Float32Array;
+  constructor(city: City, world: World, phone: boolean) {
+    const big = /^(motorway|trunk|primary|secondary|tertiary)/; for (const w of city.ways) { const main = big.test(city.kinds[w.k]); if (!w.d || (!main && city.kinds[w.k] !== 'residential')) continue; const x = w.i.map((i) => world.nx(i)), z = w.i.map((i) => world.nz(i)), y = w.i.map((i, k) => (w.b ? world.nodeY.get(i) ?? world.ground(x[k], z[k]) : world.ground(x[k], z[k])) + 0.75), d = [0]; for (let i = 1; i < x.length; i++) d.push(d[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1])); const L = d[d.length - 1]; if (L < (main ? 30 : 140)) continue; const l = this.lanes.push({ x, y, z, d, L }) - 1, n = main ? Math.max(1, Math.round(L / 75)) : 1; for (let k = 0; k < n; k++) for (const q of w.o ? [w.o] : [1, -1]) if (main || (l * 7 + q) % 5 === 0) this.cars.push({ l, s: ((k + 0.5 + Math.abs(Math.sin(l * 9.7 + q)) * 0.45) / n) * L, v: (main ? 13 : 8) + (l % 5), dir: q, seg: 0 }); }
+    const most = phone ? 350 : 1300; if (this.cars.length > most) { const k = this.cars.length / most; this.cars = Array.from({ length: most }, (_, i) => this.cars[Math.floor(i * k)]); } const n = this.cars.length; this.pos = new Float32Array(n * 3); this.dir = new Float32Array(n * 2); this.fade = new Float32Array(n);
+    const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', this.pos, 3], ['dir', this.dir, 2], ['fade', this.fade, 1]] as const) g.setAttribute(k, new THREE.BufferAttribute(a, s).setUsage(THREE.DynamicDrawUsage));
+    this.points = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { night: env.night }, vertexShader: 'attribute vec2 dir; attribute float fade; uniform float night; varying vec4 vC; void main(){ vec3 to = cameraPosition - position; float d = length(to), f = dot(normalize(to.xz + 1e-4), dir); vec3 c = f > 0. ? vec3(1., .9, .72) : vec3(1., .07, .03); vC = vec4(c, fade * night * smoothstep(90., 190., d) * (f > 0. ? .55 + .45 * f : .3 + .35 * -f) * smoothstep(9000., 4000., d)); gl_PointSize = clamp(2600. / d, 2.6, 16.) * (f > 0. ? 1.25 : .85); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec4 vC; void main(){ float r = length(gl_PointCoord - .5) * 2.; if (vC.a < .01 || r > 1.) discard; gl_FragColor = vec4(vC.rgb * (exp(-r * r * 7.) * 2.4 + (1. - r) * .25), vC.a); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }' })); this.points.frustumCulled = false; this.points.renderOrder = 3;
+  }
+  update(dt: number) {
+    this.points.visible = env.night.value > 0.05; if (!this.points.visible) return;
+    this.cars.forEach((c, i) => { const l = this.lanes[c.l]; c.s += c.dir * c.v * dt; if (c.s > l.L) { c.s -= l.L; c.seg = 0; } else if (c.s < 0) { c.s += l.L; c.seg = l.d.length - 2; } while (c.seg < l.d.length - 2 && l.d[c.seg + 1] < c.s) c.seg++; while (c.seg > 0 && l.d[c.seg] > c.s) c.seg--; const a = c.seg, f = (c.s - l.d[a]) / (l.d[a + 1] - l.d[a] || 1), dx = l.x[a + 1] - l.x[a], dz = l.z[a + 1] - l.z[a], q = Math.hypot(dx, dz) || 1, ux = (dx / q) * c.dir, uz = (dz / q) * c.dir; this.pos[i * 3] = l.x[a] + dx * f - uz * 1.6; this.pos[i * 3 + 1] = l.y[a] + (l.y[a + 1] - l.y[a]) * f; this.pos[i * 3 + 2] = l.z[a] + dz * f + ux * 1.6; this.dir[i * 2] = ux; this.dir[i * 2 + 1] = uz; this.fade[i] = Math.min(1, c.s / 14, (l.L - c.s) / 14); });
+    for (const k of ['position', 'dir', 'fade']) this.points.geometry.getAttribute(k).needsUpdate = true;
+  }
+}

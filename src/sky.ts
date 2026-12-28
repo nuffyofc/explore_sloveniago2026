@@ -15,7 +15,7 @@ export function sunAt(hour: number) {
 
 type Stop = [number, string, string, string, number]; // sun height in degrees, top of sky, horizon, sunlight, brightness of the sky
 const STOPS: Stop[] = [
-  [-14, '#060a16', '#101a2c', '#9db4e0', 0.10], [-6, '#16264c', '#4a4666', '#9db4e0', 0.24], [-1, '#355788', '#d98f68', '#ff6a2a', 0.55],
+  [-14, '#0a1122', '#18243a', '#9db4e0', 0.24], [-6, '#16264c', '#4a4666', '#9db4e0', 0.32], [-1, '#355788', '#d98f68', '#ff6a2a', 0.55],
   [5, '#4a7fb8', '#ecc398', '#ffa860', 0.85], [14, '#4384c6', '#d3dbd8', '#ffdcaf', 1.0], [35, '#3478c4', '#bfd8ea', '#fff2e0', 1.08],
 ];
 const a = new THREE.Color(), b = new THREE.Color();
@@ -26,25 +26,29 @@ function at(deg: number, k: 1 | 2 | 3, out: THREE.Color) {
 }
 
 const FRAG = /* glsl */ `
-uniform vec3 top, low, sunCol, sunDir, moonDir; uniform float clouds, night, time, haze, disc; uniform vec4 peaks[6]; varying vec3 vDir;
+uniform vec3 top, low, sunCol, sunDir, moonDir; uniform float clouds, night, time, haze, disc, spin; uniform vec4 peaks[6]; varying vec3 vDir;
 float h2(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
 float fbm(vec2 p){ float s = 0., a = .5; for(int i = 0; i < 6; i++){ s += a * n2(p); p = mat2(1.62, 1.22, -1.22, 1.62) * p + 17.; a *= .5; } return s; }
 float fb3(vec2 p){ float s = 0., a = .5; for(int i = 0; i < 3; i++){ s += a * n2(p); p = mat2(1.62, 1.22, -1.22, 1.62) * p + 17.; a *= .5; } return s; }
 void main(){
-  vec3 d = normalize(vDir); float y = max(d.y, 0.);
+  vec3 d = normalize(vDir); float y = max(d.y, 0.), dot1 = length(fwidth(d)) * .6;
   float s = max(dot(d, sunDir), 0.), up = clamp(sunDir.y * 4., 0., 1.), clear = 1. - clouds * .85;
   vec3 c = mix(low, mix(low, top, .72), pow(clamp(y * 2.6, 0., 1.), .7)); c = mix(c, top, smoothstep(.12, .75, y)); c = mix(c, top * vec3(.62, .74, .92), smoothstep(.5, 1., y) * .55); // pale, blue, deep blue
   float side = pow(max(dot(normalize(d.xz + 1e-4), normalize(sunDir.xz + 1e-4)) * .5 + .5, 0.), 2.);
   c += sunCol * side * exp(-y * 7.) * (.34 - .24 * up) * clear;                         // warm horizon on the sun's side
   c = mix(c, c * vec3(.93, .86, 1.02), (1. - side) * exp(-y * 5.) * (1. - up) * .6 * (1. - night));
   float g = .8, mie = (1. - g * g) / pow(1. + g * g - 2. * g * s, 1.5);                 // haze lit from behind
-  c += sunCol * (mie * .011 + pow(s, 420.) * 1.6 + pow(s, 24.) * .09) * clear;
-  float star = step(.9975, h2(floor(d.xz / (y + .35) * 210.))) * smoothstep(.05, .4, y);
-  c += star * night * (1. - clouds) * .9 * h2(floor(d.xz / (y + .35) * 210.) + 3.);
+  c += sunCol * (mie * .011 + pow(s, 420.) * 1.6 + pow(s, 24.) * .09 + pow(s, 6.) * .05 * (1. - up * .6)) * clear; c += vec3(.35, .12, .2) * exp(-abs(y - .16) * 9.) * (1. - side) * (1. - up) * (1. - night) * .12; // pink belt opposite a low sun
+  if (night > .02 && d.y > 0.) { // stars of many sizes and colours, turning with the hours, and the Milky Way
+    vec3 sd = d; float ca = cos(spin), sa = sin(spin); vec3 ax = vec3(0., .719, -.695); sd = sd * ca + cross(ax, sd) * sa + ax * dot(ax, sd) * (1. - ca); float dark = night * (1. - clouds) * smoothstep(.0, .22, y);
+    for (int k = 0; k < 3; k++) { float S = k == 0 ? 46. : k == 1 ? 92. : 170.; vec3 a = abs(sd); vec2 u; float f; if (a.x > a.y && a.x > a.z) { u = sd.yz / a.x; f = sign(sd.x); } else if (a.y > a.z) { u = sd.xz / a.y; f = 3. * sign(sd.y); } else { u = sd.xy / a.z; f = 5. * sign(sd.z); } vec2 g = u * S, id = floor(g), q = fract(g) - .5; float r = h2(id + f * 17.3 + float(k) * 7.), rich = k == 0 ? .975 : k == 1 ? .972 : .955; if (r > rich) { vec2 o = (vec2(h2(id + 3.1 + f), h2(id + 9.7 + f)) - .5) * .6; float m = pow(h2(id + 21. + f), 5.), px = min(.16, dot1 * S * .62), e = length(q - o), tw = .75 + .25 * sin(time * 40. + r * 900.); vec3 hue = mix(vec3(1., .78, .58), vec3(.7, .82, 1.), h2(id + 31.)); c += hue * exp(-e * e / (px * px * (1. + m * 1.6))) * (k == 0 ? .5 + m * 2.6 : k == 1 ? .3 + m * .7 : .16) * tw * dark; } }
+    vec3 pole = normalize(vec3(.48, .42, .77)); float band = dot(sd, pole); vec2 mw = vec2(atan(sd.x, sd.z) * 3., band * 7.); float cloud = fb3(mw * 1.6), dust = smoothstep(.42, .66, fb3(mw * 2.3 + 7.)) * exp(-band * band * 90.); c += vec3(.5, .56, .75) * exp(-band * band * 26.) * (.25 + cloud) * (1. - dust * .75) * .2 * dark;
+  }
   if (disc > 0.) {
     c += sunCol * smoothstep(.99988, .99995, s) * 46. * (1. - smoothstep(.35, .8, clouds));
-    float m = dot(d, moonDir); c += vec3(.85, .9, 1.) * smoothstep(.99985, .9999, m) * night * 1.4 * (1. - clouds);
+    float m = dot(d, moonDir), veil = night * (1. - clouds * .85); if (m > .9) { vec3 mx = normalize(cross(vec3(0., 1., 0.), moonDir)), my = cross(moonDir, mx); vec2 q = vec2(dot(d, mx), dot(d, my)) / .0165; float r = length(q); if (r < 1.03) { vec3 nn = vec3(q, sqrt(max(0., 1. - r * r))); float sea = smoothstep(.42, .62, fb3(q * 1.7 + 4.2)), crater = n2(q * 9.) * .5 + n2(q * 21.) * .3, lit = smoothstep(-.12, .3, dot(nn, normalize(vec3(.62, .18, .6)))); c = mix(c, vec3(.98, .96, .9) * mix(1., .56, sea) * (.75 + crater * .4) * (.05 + lit * 1.75), smoothstep(1.03, .97, r) * veil); }
+      c += vec3(.55, .65, .85) * (exp(-r * .55) * .16 + exp(-r * .12) * .05) * veil; }
   }
   float hazeUp = smoothstep(.0, .16, d.y);
   { vec2 q = d.xz / (d.y + .2) * .8 + time * .006; float ci = fb3(q * vec2(1.1, 4.2) + fb3(q * 2.) * 1.3); c = mix(c, mix(c, low * 1.12 + sunCol * .14, .75), smoothstep(.46, .82, ci) * hazeUp * .5 * (1. - night * .7) * smoothstep(0., .15, clouds + .1)); } // thin high cloud
@@ -78,7 +82,7 @@ export class Sky {
   readonly sunColor = new THREE.Color();
   readonly lightDir = new THREE.Vector3(0, 1, 0);
   base = 0; sunPower = 0; ambient = 0; fogFar = 1;
-  private u = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, moonDir: { value: new THREE.Vector3(-0.35, 0.62, 0.7).normalize() }, clouds: { value: 0 }, night: env.night, time: env.drift, haze: { value: 0 }, disc: { value: 1 }, peaks: { value: PEAKS.map(() => new THREE.Vector4(0, -1, 0, 0.2)) } };
+  private u = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, moonDir: { value: new THREE.Vector3(-0.35, 0.62, 0.7).normalize() }, clouds: { value: 0 }, night: env.night, time: env.drift, haze: { value: 0 }, disc: { value: 1 }, spin: { value: 0 }, peaks: { value: PEAKS.map(() => new THREE.Vector4(0, -1, 0, 0.2)) } };
   private soft = { value: new THREE.Color() }; // light from the sky is less blue than the sky looks
   private pmrem: THREE.PMREMGenerator;
   private room = new THREE.Scene();
@@ -107,7 +111,7 @@ export class Sky {
     if (over > 0.5 && deg < 12) env.night.value = Math.max(env.night.value, THREE.MathUtils.smoothstep(12 - deg, 0, 12) * over * 0.8);
     env.wet.value = Math.min(1, w.rain * 1.8);
     env.day.value.copy(u.low.value).lerp(u.top.value, 0.4);
-    u.sunDir.value.copy(s); u.sunCol.value.copy(this.sunColor).multiplyScalar(THREE.MathUtils.smoothstep(deg, -9, 3) * l); u.clouds.value = clouds; u.haze.value = Math.max(w.fog, w.rain * 0.5);
+    u.spin.value = (w.hour * Math.PI) / 12; u.sunDir.value.copy(s); u.sunCol.value.copy(this.sunColor).multiplyScalar(THREE.MathUtils.smoothstep(deg, -9, 3) * l); u.clouds.value = clouds; u.haze.value = Math.max(w.fog, w.rain * 0.5);
     const up = THREE.MathUtils.smoothstep(deg, -0.5, 9);
     if (deg > -1.5) { this.lightDir.copy(s); this.lightDir.y = Math.max(this.lightDir.y, 0.06); this.sunPower = up * 4.6 * (1 - over * 0.94) * (1 - w.fog * 0.6); }
     else { this.lightDir.copy(u.moonDir.value); this.sunColor.set('#a9bfec'); this.sunPower = THREE.MathUtils.smoothstep(-deg, 1.5, 8) * 0.22 * (1 - over * 0.9); }

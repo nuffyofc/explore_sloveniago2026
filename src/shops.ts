@@ -15,7 +15,9 @@ const PLANKS = new Set<Kind>(['cafe', 'bar', 'restaurant', 'bakery', 'clothes', 
 export class Shops {
   readonly group = new THREE.Group();
   readonly list: Front[] = [];
-  constructor(private city: City, private world: World, private skip: Set<number>, private phone: boolean) { this.make().catch((e) => console.error('shops', e)); }
+  constructor(private city: City, private world: World, private skip: Set<number>, private phone: boolean) { this.done = this.make().catch((e) => console.error('shops', e)); }
+  readonly done: Promise<void>;
+  kindOf(f: Front) { return KINDS[f.kind]; }
 
   private async make() {
     const r = await fetch(`${import.meta.env.BASE_URL}data/shops.json`); if (!r.ok) throw new Error(String(r.status));

@@ -1,0 +1,28 @@
+/** Quiet sounds made on the spot: the hum of the wind, rain, running water. No files to load. */
+type Name = 'wind' | 'whistle' | 'rain' | 'tap' | 'shower' | 'bath' | 'ride' | 'fire' | 'rail' | 'motor';
+export class Sound {
+  private ctx: AudioContext | null = null; private master: GainNode | null = null; private gains = {} as Record<Name, GainNode>; private bands = {} as Record<Name, BiquadFilterNode>; private t = 0;
+  on = (() => { try { return localStorage.getItem('sound') !== 'off'; } catch { return true; } })();
+  get context() { return this.ctx; }
+  private far = 0;
+  /** Browsers allow sound only after a tap or a key. */
+  start() {
+    if (this.ctx) { void this.ctx.resume(); return; } const c = this.ctx = new AudioContext(), len = c.sampleRate * 6, make = (brown: boolean) => { const b = c.createBuffer(2, len, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let last = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = brown ? (last + 0.02 * w) / 1.02 : w; d[i] = brown ? last * 3.4 : w * 0.5; } for (let i = 0; i < 4000; i++) { const k = i / 4000; d[i] = d[i] * k + d[len - 4000 + i] * (1 - k); } } return b; }, brown = make(true), white = make(false);
+    this.master = c.createGain(); this.master.gain.value = this.on ? 0.9 : 0; this.master.connect(c.destination);
+    const add = (n: Name, b: AudioBuffer, type: BiquadFilterType, f: number, q: number) => { const s = c.createBufferSource(), k = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; s.loop = true; s.loopEnd = 6 - 4000 / c.sampleRate; k.type = type; k.frequency.value = f; k.Q.value = q; g.gain.value = 0; s.connect(k).connect(g).connect(this.master!); s.start(0, Math.random() * 5); this.gains[n] = g; this.bands[n] = k; };
+    add('wind', brown, 'lowpass', 320, 0.6); add('whistle', white, 'bandpass', 520, 9); add('rain', white, 'highpass', 2200, 0.3); add('tap', white, 'bandpass', 2600, 0.8); add('shower', white, 'bandpass', 3600, 0.5); add('bath', brown, 'bandpass', 700, 0.7); add('ride', white, 'bandpass', 900, 0.6); add('fire', brown, 'bandpass', 420, 0.5); add('rail', brown, 'lowpass', 210, 0.5); add('motor', brown, 'bandpass', 95, 3);
+  }
+  toggle() { this.on = !this.on; try { localStorage.setItem('sound', this.on ? 'on' : 'off'); } catch { /* private mode */ } this.start(); this.master?.gain.setTargetAtTime(this.on ? 0.9 : 0, this.ctx!.currentTime, 0.1); }
+  private hit(f: number, l: number, v: number, when = 0) { const c = this.ctx; if (!c || !this.master) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + when; o.frequency.setValueAtTime(f * 1.6, t); o.frequency.exponentialRampToValueAtTime(f, t + l); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(1e-4, t + l); o.connect(g).connect(this.master); o.start(t); o.stop(t + l + 0.02); }
+  private tone(f: number, l: number, v: number, when = 0, type: OscillatorType = 'sine') { const c = this.ctx; if (!c || !this.master) return; const o = c.createOscillator(), k = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + when; o.type = type; o.frequency.value = f; k.type = 'lowpass'; k.frequency.value = 1500; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.04); g.gain.setValueAtTime(v, t + Math.max(0.05, l - 0.12)); g.gain.exponentialRampToValueAtTime(1e-4, t + l); o.connect(k).connect(g).connect(this.master); o.start(t); o.stop(t + l + 0.02); }
+  horn() { for (const f of [311, 370, 466]) this.tone(f, 1.1, 0.07, 0, 'sawtooth'); }
+  chime() { this.tone(784, 0.5, 0.08); this.tone(587, 0.8, 0.08, 0.35); }
+  taste(k: 'bite' | 'sip' | 'pour') { if (k === 'bite') for (let i = 0; i < 4; i++) this.hit(240 - i * 25, 0.05, 0.14, i * 0.22); else if (k === 'sip') for (let i = 0; i < 3; i++) this.hit(420 + i * 60, 0.09, 0.07, i * 0.16); else for (let i = 0; i < 9; i++) this.hit(300 + i * 45, 0.08, 0.09, 0.35 + i * 0.09); }
+  /** height above the street in metres, indoor 0 to 1, speed in m/s. */
+  update(dt: number, s: { wind: number; high: number; indoor: number; rain: number; speed: number; tap: boolean; shower: boolean; bath: boolean; fire: boolean; rail: number; train: number }) {
+    const c = this.ctx; if (!c || c.state !== 'running') return; this.t += dt; const t = this.t, gust = 0.55 + 0.25 * Math.sin(t * 0.37) + 0.15 * Math.sin(t * 0.83 + 2) + 0.08 * Math.sin(t * 2.1), w = Math.min(1.2, s.wind * (1 + Math.min(0.7, s.high / 90))), out = 1 - s.indoor * 0.72, set = (n: Name, v: number) => this.gains[n].gain.setTargetAtTime(v, c.currentTime, 0.25);
+    set('wind', (0.05 + w * 0.6) * gust * out); this.bands.wind.frequency.setTargetAtTime((170 + w * 520 * gust) * (1 - s.indoor * 0.5), c.currentTime, 0.4); set('whistle', Math.max(0, w - 0.22) * 0.16 * gust * gust * (0.6 + s.indoor * 0.3)); this.bands.whistle.frequency.setTargetAtTime(360 + 420 * w * gust, c.currentTime, 0.5);
+    set('rail', Math.min(1, s.rail / 22) * 0.75 * s.train); this.bands.rail.frequency.setTargetAtTime(110 + s.rail * 13, c.currentTime, 0.2); set('motor', s.train * (0.12 + Math.min(1, s.rail / 14) * 0.3)); this.bands.motor.frequency.setTargetAtTime(62 + s.rail * 4.2, c.currentTime, 0.2); if (s.train > 0.05 && s.rail > 1) { const was = this.far; this.far += s.rail * dt; for (const j of [0, 2.6]) if (Math.floor((was + j) / 25) !== Math.floor((this.far + j) / 25)) this.hit(90, 0.07, 0.22 * s.train * Math.min(1, s.rail / 10)); }
+    set('rain', s.rain * 0.13 * out); set('ride', Math.min(0.12, s.speed * 0.009)); set('tap', s.tap ? 0.16 : 0); set('shower', s.shower ? 0.24 : 0); set('bath', s.bath ? 0.5 : 0); set('fire', s.fire ? 0.16 + 0.1 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 3.1)) : 0);
+  }
+}

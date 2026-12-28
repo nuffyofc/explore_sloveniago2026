@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import type { Building } from './data';
 import { Builder, LAYER } from './facades';
+import { habsburg, wantsHabsburg } from './habsburg';
 
 const UPPER = [LAYER.house, LAYER.block, LAYER.office, LAYER.industrial, LAYER.plain, LAYER.church, LAYER.plain, LAYER.civic];
 const roofTint = new THREE.Color();
 
 export function addBuilding(out: Builder, b: Building) {
+  if (wantsHabsburg(b)) return habsburg(out, b); // Gorizia and Šempeter
   const y0 = b.b / 10, top = b.t / 10, H = top - y0;
   const roof = roofTint.set(b.r).clone().multiplyScalar(1.25);
   const tint = parseInt(b.r.slice(1), 16), tiled = b.q && b.y && !([1, 2, 3, 7].includes(b.k) && areaOf(b.p) > 350 && (tint >> 16) - (tint & 255) < 28); // big blocks with grey roofs are flat, whatever the scan suggests
+  const old = !!b.o && [0, 1, 2, 4, 7].includes(b.k) && H > 5, flatOld = old && !tiled && areaOf(b.p) < 1600, grand = old && H > 13;
   const rings = [b.p, ...(b.h ?? [])];
   if (b.k === 6) { // open canopy: slab on posts
     slab(out, b, top - 0.35, top, roof);
@@ -16,8 +19,8 @@ export function addBuilding(out: Builder, b: Building) {
     for (let i = 0; i < b.p.length; i += every) out.box(b.p[i] / 10, y0, b.p[i + 1] / 10, 0.1, top - 0.35, 0.1, 0, '#8b8f8f');
     return;
   }
-  const split = (b.f === 1 || b.k === 1 || b.k === 2) && H > 3.4, shopTop = y0 + 0.6 + 3.2;
-  const floor = b.k === 5 ? Math.max(6, H) : b.k === 3 ? Math.max(4, H / Math.max(1, Math.round(H / 6))) : b.k === 7 ? 4.3 : 3;
+  const split = (b.f === 1 || b.k === 1 || b.k === 2 || grand) && H > 3.4, shopTop = y0 + 0.6 + 3.2, up = old ? (grand ? LAYER.noble : LAYER.old) : b.c === 2 && b.k === 0 ? LAYER.villa : UPPER[b.k];
+  const floor = b.k === 5 ? Math.max(6, H) : b.k === 3 ? Math.max(4, H / Math.max(1, Math.round(H / 6))) : b.k === 7 ? 4.3 : old ? 3.5 : 3;
   rings.forEach((r, ri) => {
     let area = 0;
     for (let i = 0; i < r.length; i += 2) { const o = (i + 2) % r.length; area += r[i] * r[o + 1] - r[o] * r[i + 1]; }
@@ -29,14 +32,15 @@ export function addBuilding(out: Builder, b: Building) {
       const wall = (lo: number, hi: number, layer: number, floors: number) => out.quad([ax, lo, az], [bx, lo, bz], [bx, hi, bz], [ax, hi, az], n, bays, floors, layer, b.w);
       const small = L < 1.8;
       if (split && !small) {
-        wall(y0, shopTop, b.f ? LAYER.shop : UPPER[b.k], 1);
-        if (top - shopTop > 1.2) wall(shopTop, top, UPPER[b.k], Math.max(1, Math.round((top - shopTop) / floor)));
+        wall(y0, shopTop, b.f ? LAYER.shop : grand ? LAYER.arcade : up, 1);
+        if (top - shopTop > 1.2) wall(shopTop, top, up, Math.max(1, Math.round((top - shopTop) / floor)));
         else if (top > shopTop) wall(shopTop, top, LAYER.plain, 1);
-        if (b.k === 1 && L > 9) balconies(out, [ax, az], [bx, bz], n, bays, shopTop, top, Math.max(1, Math.round((top - shopTop) / floor)));
-      } else wall(y0, top, small ? LAYER.plain : UPPER[b.k], Math.max(1, Math.round(H / floor)));
+        if (old && L > 8) iron(out, [ax, az], [bx, bz], n, bays, shopTop, (top - shopTop) / Math.max(1, Math.round((top - shopTop) / floor)), b.p[0]); else if (b.k === 1 && L > 9) balconies(out, [ax, az], [bx, bz], n, bays, shopTop, top, Math.max(1, Math.round((top - shopTop) / floor)));
+      } else wall(y0, top, small ? LAYER.plain : up, Math.max(1, Math.round(H / floor)));
     }
   });
   slab(out, b, top, top, roof);
+  if (flatOld) { mansard(out, b, top, roof); return; }
   if (!tiled && b.k !== 4 && b.k !== 5) flatRoof(out, b, top, y0);
   if (tiled) pitched(out, b.q!.map((v) => v / 10), top, b.y! / 10, roof, b.w);
 }
@@ -78,6 +82,24 @@ function flatRoof(out: Builder, b: Building, top: number, y0: number) {
     const turn = Math.atan2(r[3] - r[1], r[2] - r[0]), n = Math.min(5, 1 + Math.floor(size / 500)); cx /= r.length / 2; cz /= r.length / 2;
     for (let i = 0; i < n; i++) { const d = (i - (n - 1) / 2) * 5; out.box(cx + Math.cos(turn) * d, top, cz + Math.sin(turn) * d, 1.1 + (i % 2) * 0.5, top + 1.1 + (i % 3) * 0.4, 0.9, turn, '#a9aeb0'); }
   }
+}
+
+/** Low tiled roof on any outline: eaves all round, slopes drawn in towards the middle. */
+function mansard(out: Builder, b: Building, top: number, roof: THREE.Color) {
+  const P: number[][] = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i] / 10, b.p[i + 1] / 10]); const n = P.length; let area = 0; P.forEach((p, i) => { const q = P[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }); const s = area > 0 ? 1 : -1, size = Math.abs(area) / 2;
+  const off = (d: number) => P.map((p, i) => { const a = P[(i + n - 1) % n], c = P[(i + 1) % n], L0 = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, L1 = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1, n0 = [((p[1] - a[1]) / L0) * s, (-(p[0] - a[0]) / L0) * s], n1 = [((c[1] - p[1]) / L1) * s, (-(c[0] - p[0]) / L1) * s], k = Math.max(0.45, 1 + n0[0] * n1[0] + n0[1] * n1[1]); return [p[0] + ((n0[0] + n1[0]) / k) * d, p[1] + ((n0[1] + n1[1]) / k) * d]; });
+  const inset = Math.min(3.4, Math.sqrt(size) * 0.2), E = off(0.5), I = off(-inset), rise = inset * 0.62;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = E[i], c = E[j], e = I[j], f = I[i], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.2) continue; const nx = ((c[1] - a[1]) / L) * s, nz = (-(c[0] - a[0]) / L) * s, h = Math.hypot(rise, inset + 0.5);
+    out.quad([a[0], top, a[1]], [c[0], top, c[1]], [c[0], top + 0.22, c[1]], [a[0], top + 0.22, a[1]], [nx, 0, nz], 1, 1, LAYER.plain, '#efe6d4'); out.quad([a[0], top, a[1]], [c[0], top, c[1]], [P[j][0], top, P[j][1]], [P[i][0], top, P[i][1]], [0, -1, 0], 1, 1, LAYER.plain, '#e3d9c6');
+    out.quad([a[0], top + 0.22, a[1]], [c[0], top + 0.22, c[1]], [e[0], top + 0.22 + rise, e[1]], [f[0], top + 0.22 + rise, f[1]], [(nx * rise) / h, (inset + 0.5) / h, (nz * rise) / h], L / 2, h / 2, LAYER.tiles, roof); }
+  slab(out, { ...b, h: undefined, p: I.flat().map((v) => v * 10) }, top + 0.2 + rise, top + 0.22 + rise, roof);
+  if (size > 70) { const c = I.reduce((q, p) => [q[0] + p[0] / n, q[1] + p[1] / n], [0, 0]), t = Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]); for (const d of size > 260 ? [-3, 3] : [0.8]) { const x = c[0] + Math.cos(t) * d, z = c[1] + Math.sin(t) * d; out.box(x, top + rise, z, 0.5, top + rise + 1.3, 0.32, t, '#cdbba4'); out.box(x, top + rise + 1.3, z, 0.6, top + rise + 1.42, 0.42, t, '#8f7a68'); } }
+}
+/** One or two iron balconies on stone slabs, over the doorway. */
+function iron(out: Builder, a: number[], b: number[], n: number[], bays: number, lo: number, fh: number, seed: number) {
+  const ux = (b[0] - a[0]) / bays, uz = (b[1] - a[1]) / bays, L = Math.hypot(ux, uz), at = Math.floor(bays / 2), k = Math.abs(seed) % 3, D = 0.85, turn = Math.atan2(uz, ux); if (bays < 3 || k === 0) return;
+  const P = (t: number, d: number): [number, number] => [a[0] + ux * t + n[0] * d, a[1] + uz * t + n[2] * d];
+  for (let f = 0; f < k; f++) { const y = lo + f * fh + 0.12, w = 0.42, c = P(at + 0.5, D / 2); out.box(c[0], y - 0.16, c[1], L * w, y, D / 2, turn, '#e6dcc8'); const e = P(at + 0.5, D - 0.05); out.box(e[0], y + 0.95, e[1], L * w, y + 1.0, 0.025, turn, '#2b2f30'); for (let i = 0; i <= 12; i++) { const q = P(at + 0.5 - w + (i / 12) * w * 2, D - 0.05); out.box(q[0], y, q[1], 0.011, y + 0.96, 0.011, turn, '#2b2f30'); } for (const s of [-1, 1]) { const q = P(at + 0.5 + s * w, D / 2); out.box(q[0], y + 0.95, q[1], 0.025, y + 1, D / 2, turn, '#2b2f30'); for (let i = 1; i < 4; i++) { const r = P(at + 0.5 + s * w, (D * i) / 4); out.box(r[0], y, r[1], 0.011, y + 0.96, 0.011, turn, '#2b2f30'); } } }
 }
 
 function balconies(out: Builder, a: number[], b: number[], n: number[], bays: number, lo: number, hi: number, floors: number) {

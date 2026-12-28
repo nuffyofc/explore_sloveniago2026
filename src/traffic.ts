@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Builder, LAYER } from './facades';
 import { propMaterial } from './materials';
-import { carGeometry, PAINT, tube } from './props';
+import { carGeometry, CARS, PAINT, tube } from './props';
 import { env } from './sky';
 import { along, type Track, type World } from './world';
 
@@ -15,15 +15,16 @@ export interface Mover { x: number; z: number; h: number; v: number; long: numbe
 export class Traffic {
   readonly group = new THREE.Group();
   readonly buses: Bus[] = [];
-  private cars: Car[] = []; private busMesh: THREE.InstancedMesh; private carMesh: THREE.InstancedMesh; private train: Train; private turn = 0;
+  private cars: Car[] = []; private busMesh: THREE.InstancedMesh; private carMesh: THREE.InstancedMesh[]; private beams: THREE.InstancedMesh; private train: Train; private turn = 0;
   private M = new THREE.Matrix4(); private E = new THREE.Euler(0, 0, 0, 'YXZ'); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1);
 
   constructor(private world: World, private phone: boolean) {
     const paint = propMaterial(0.3, 0.2), n = phone ? 12 : 26;
-    this.busMesh = new THREE.InstancedMesh(busGeometry(), paint, 21); this.carMesh = new THREE.InstancedMesh(carGeometry(), paint, n); this.busMesh.count = 0;
-    for (const m of [this.busMesh, this.carMesh]) { m.frustumCulled = false; m.castShadow = m.receiveShadow = !phone; }
-    const c = new THREE.Color(); for (let i = 0; i < n; i++) { this.cars.push({ track: null!, s: 0, v: 0, x: 0, y: -999, z: 0, h: 0, paint: i, on: false }); this.carMesh.setColorAt(i, c.set(PAINT[(i * 5) % PAINT.length])); }
-    this.train = new Train(world, paint); this.group.add(this.busMesh, this.carMesh, this.train.group);
+    this.busMesh = new THREE.InstancedMesh(busGeometry(), paint, 21); this.carMesh = CARS.map((_, k) => new THREE.InstancedMesh(carGeometry(k), paint, Math.ceil(n / CARS.length))); this.busMesh.count = 0;
+    const beam = new THREE.PlaneGeometry(6.5, 17).rotateX(-Math.PI / 2).translate(0, 0.07, -10.6); this.beams = new THREE.InstancedMesh(beam, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { night: env.night }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }', fragmentShader: 'uniform float night; varying vec2 v; void main(){ float d = v.y, w = .1 + d * .36, a = exp(-pow((v.x - .5 - .06) / w, 2.) * 2.) + exp(-pow((v.x - .5 + .06) / w, 2.) * 2.); gl_FragColor = vec4(vec3(1., .88, .66) * a * smoothstep(0., .05, d) * pow(1. - d, 1.6) * .34 * night, 1.); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }' }), n + 23); this.beams.frustumCulled = false; this.beams.renderOrder = 2;
+    for (const m of [this.busMesh, ...this.carMesh]) { m.frustumCulled = false; m.castShadow = m.receiveShadow = !phone; }
+    const c = new THREE.Color(); for (let i = 0; i < n; i++) { this.cars.push({ track: null!, s: 0, v: 0, x: 0, y: -999, z: 0, h: 0, paint: i, on: false }); this.carMesh[i % CARS.length].setColorAt(Math.floor(i / CARS.length), c.set(PAINT[(i * 5) % PAINT.length])); }
+    this.train = new Train(world, paint); this.group.add(this.busMesh, ...this.carMesh, this.beams, this.train.group);
     this.load().catch((e) => console.error('buses', e));
   }
 
@@ -75,10 +76,11 @@ export class Traffic {
     this.cars.forEach((c, i) => {
       if (c.on) {
         const near = this.gap(c.x, c.z, c.h, c, all), want = Math.min(along(c.track, c.s).v, Math.max(0, (near - 1.6) * 0.8)); c.v += Math.min(Math.max(want - c.v, -6 * dt), 1.9 * dt); c.v = Math.max(0, c.v); c.s += c.v * dt; if (c.s > c.track.length - 6) c.on = false;
-        const f = along(c.track, Math.min(c.track.length, c.s + 1.3)), r = along(c.track, Math.max(0, c.s - 1.3)); c.x = (f.x + r.x) / 2; c.z = (f.z + r.z) / 2; c.y = (f.y + r.y) / 2 + 0.03; const d = Math.hypot(f.x - r.x, f.z - r.z); if (d > 0.3) c.h = Math.atan2(f.x - r.x, -(f.z - r.z)); this.put(this.carMesh, i, c.x, c.y, c.z, c.h, Math.atan2(f.y - r.y, Math.max(d, 1)));
-      } else this.put(this.carMesh, i, 0, -999, 0, 0, 0);
+        const f = along(c.track, Math.min(c.track.length, c.s + 1.3)), r = along(c.track, Math.max(0, c.s - 1.3)); c.x = (f.x + r.x) / 2; c.z = (f.z + r.z) / 2; c.y = (f.y + r.y) / 2 + 0.03; const d = Math.hypot(f.x - r.x, f.z - r.z); if (d > 0.3) c.h = Math.atan2(f.x - r.x, -(f.z - r.z)); this.put(this.carMesh[i % CARS.length], Math.floor(i / CARS.length), c.x, c.y, c.z, c.h, Math.atan2(f.y - r.y, Math.max(d, 1)));
+      } else this.put(this.carMesh[i % CARS.length], Math.floor(i / CARS.length), 0, -999, 0, 0, 0);
     });
-    this.busMesh.instanceMatrix.needsUpdate = this.carMesh.instanceMatrix.needsUpdate = true; this.train.update(dt, eye);
+    this.busMesh.instanceMatrix.needsUpdate = true; for (const m of this.carMesh) m.instanceMatrix.needsUpdate = true;
+    { this.beams.visible = env.night.value > 0.05; if (this.beams.visible) { let n = 0; const lit = (x: number, y: number, z: number, h: number) => { if (Math.hypot(x - eye.x, z - eye.z) < 420) this.put(this.beams, n++, x, y, z, h, 0); }; for (const c of this.cars) if (c.on) lit(c.x, c.y, c.z, c.h); for (const b of this.buses) lit(b.x, b.y, b.z, b.h); if (visitor) lit(visitor.x, eye.y - 60 > this.world.ground(visitor.x, visitor.z) ? -999 : this.world.floor(visitor.x, visitor.z, eye.y), visitor.z, visitor.long > 1 ? visitor.h : 0); if (visitor && visitor.long <= 1) n--; this.beams.count = Math.max(0, n); this.beams.instanceMatrix.needsUpdate = true; } } this.train.update(dt, eye);
   }
   private spawn(c: Car, eye: THREE.Vector3, view: number, all: Mover[]) {
     c.on = false; const w = this.world, a = Math.random() * 6.283, r = Math.min(view * 0.7, 190 + Math.random() * 130), from = w.nearestTaxi(eye.x + Math.cos(a) * r, eye.z + Math.sin(a) * r), x = w.nx(from), z = w.nz(from), d = Math.hypot(x - eye.x, z - eye.z);

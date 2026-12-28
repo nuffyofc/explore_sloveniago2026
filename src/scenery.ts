@@ -1,6 +1,8 @@
+import { BORE } from './bombi';
 import * as THREE from 'three';
 import type { City } from './data';
 import { addBuilding } from './buildings';
+import { dress } from './cities';
 import { Builder, LAYER } from './facades';
 import { Landmarks } from './landmarks';
 import { env } from './sky';
@@ -10,10 +12,12 @@ import { Trees } from './trees';
 import { leafTexture, leafyTree, Props } from './props';
 import { Shops } from './shops';
 import { Horizon } from './horizon';
+import { fine } from './habsburg';
+import { Tunnel } from './tunnel';
 import type { World } from './world';
 
 export interface Quality { phone: boolean; view: number; near: number; hiTex: number; loTex: number; trees: number[]; treeMax: number[]; shadows: boolean; rich: boolean }
-interface Square { i: number; j: number; ground: THREE.Mesh; buildings?: THREE.Mesh; cars?: THREE.InstancedMesh | null; still?: THREE.Mesh | null; tex: number; busy: boolean; detail: number; lawn?: Uint8ClampedArray }
+interface Square { i: number; j: number; ground: THREE.Mesh; buildings?: THREE.Mesh; cars?: THREE.Group | null; still?: THREE.Mesh | null; tex: number; busy: boolean; detail: number; lawn?: Uint8ClampedArray }
 
 /** Loads and drops 256 m squares of the city around the visitor. */
 export class Scenery {
@@ -34,10 +38,11 @@ export class Scenery {
   readonly trees: Trees;
   private horizon: Horizon;
   readonly shops: Shops;
+  readonly tunnel: Tunnel;
   ready = false;
 
   constructor(private city: City, private world: World, private q: Quality, private anisotropy: number) {
-    this.painter = new Painter(city);
+    fine.on = q.rich; dress(city); this.painter = new Painter(city);
     this.wallMat = wallMaterial(anisotropy, q.rich);
     this.props = new Props(city, world); this.blankPhoto.colorSpace = THREE.SRGBColorSpace;
     bakeLamps(city, (x, z) => world.ground(x, z));
@@ -54,7 +59,7 @@ export class Scenery {
     this.marks = new Landmarks(city, world, this.wallMat, q.shadows, q.phone ? 2500 : 7000, env.night);
     this.group.add(this.fixed(), this.marks.group);
     this.trees = new Trees(city, world, this.treeAt, [leafyTree(), treeGeometry(4), treeGeometry(1)], [this.leafMat, this.crownMat, this.crownMat], q.trees, q.treeMax, q.shadows);
-    this.horizon = new Horizon(city, q.phone, this.marks.skip); this.shops = new Shops(city, world, this.marks.skip, q.phone); this.group.add(this.trees.group, this.horizon.group, this.shops.group);
+    this.horizon = new Horizon(city, q.phone, this.marks.skip); this.shops = new Shops(city, world, this.marks.skip, q.phone); this.tunnel = new Tunnel(world, this.wallMat, q.phone); this.group.add(this.trees.group, this.horizon.group, this.shops.group, this.tunnel.group);
   }
 
   /** Call every frame. Does at most one heavy job per call. */
@@ -150,7 +155,7 @@ export class Scenery {
   private makeProps(s: Square) {
     const k = s.j * this.city.nx + s.i, g = this.props.still(k);
     s.cars = this.props.cars(k, this.carMat); s.still = g && new THREE.Mesh(g, this.propMat);
-    for (const m of [s.cars, s.still]) if (m) { m.castShadow = m.receiveShadow = this.q.shadows; this.group.add(m); }
+    for (const m of [s.cars, s.still]) if (m) { if (m === s.still) m.castShadow = m.receiveShadow = this.q.shadows; this.group.add(m); }
   }
   private makeBuildings(s: Square) {
     const b = new Builder();
@@ -164,7 +169,7 @@ export class Scenery {
     if (!s || s.busy) return;
     const m = s.ground.material as THREE.MeshStandardMaterial;
     this.group.remove(s.ground); s.ground.geometry.dispose(); this.clear(m); m.dispose();
-    if (s.cars) { this.group.remove(s.cars); s.cars.dispose(); }
+    if (s.cars) { this.group.remove(s.cars); for (const m of s.cars.children) (m as THREE.InstancedMesh).dispose(); }
     if (s.still) { this.group.remove(s.still); s.still.geometry.dispose(); }
     if (s.buildings) { this.group.remove(s.buildings); s.buildings.geometry.dispose(); }
     this.trees.drop(k); this.horizon.mark(s.i, s.j, false);
@@ -187,7 +192,7 @@ export class Scenery {
     }
     this.solkanBridge(b);
     for (const l of c.walls) for (let i = 2; i < l.p.length; i += 2) {
-      const ax = l.p[i - 2] / 10, az = l.p[i - 1] / 10, bx = l.p[i] / 10, bz = l.p[i + 1] / 10, L = Math.hypot(bx - ax, bz - az); if (L < 0.2) continue;
+      const ax = l.p[i - 2] / 10, az = l.p[i - 1] / 10, bx = l.p[i] / 10, bz = l.p[i + 1] / 10, L = Math.hypot(bx - ax, bz - az); if (L < 0.2 || [[BORE.ax, BORE.az], [BORE.bx, BORE.bz]].some(([x, z]) => Math.hypot((ax + bx) / 2 - x, (az + bz) / 2 - z) < 9)) continue;
       const x = (ax + bx) / 2, z = (az + bz) / 2, y = Math.min(w.ground(ax, az), w.ground(bx, bz)); b.box(x, y - 0.4, z, L / 2, Math.max(w.ground(ax, az), w.ground(bx, bz)) + l.h, 0.15, Math.atan2(bz - az, bx - ax), '#cfc8bb');
     }
     for (const l of c.border) for (let i = 2; i < l.length; i += 2) { // the border, as dashes on the ground

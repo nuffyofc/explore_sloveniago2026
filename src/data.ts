@@ -1,5 +1,5 @@
-export interface Way { k: number; w: number; i: number[]; n?: number; o?: 1 | -1; b?: 1; d?: 1; z?: 1 }
-export interface Building { k: number; b: number; t: number; r: string; w: string; p: number[]; q?: number[]; y?: number; h?: number[][]; n?: string; f?: 1 }
+export interface Way { k: number; w: number; i: number[]; n?: number; o?: 1 | -1; b?: 1; d?: 1; z?: 1; r?: 1 }
+export interface Building { k: number; b: number; t: number; r: string; w: string; p: number[]; q?: number[]; y?: number; h?: number[][]; n?: string; f?: 1; c?: number; o?: 1 }
 export interface Area { k: string; p: number[]; h: number[][] }
 export interface Stop { x: number; z: number; n: string; s: number; l: [string, string][]; lat: number; lon: number }
 export interface Place {
