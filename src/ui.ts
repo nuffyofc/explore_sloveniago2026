@@ -1,3 +1,4 @@
+import type { Visits } from './visits';
 import type { City, Place } from './data';
 import { mapUrl } from './data';
 import { Gps } from './gps';
@@ -58,6 +59,9 @@ export class UI {
   private lastRide: Ride | null = null;
   private captionTimer = 0;
   started = false;
+  /** People here now and visits in all, on the start screen and in the menu. */
+  private people: Visits | null = null; private crowd = () => el('p', { class: 'crowd' }, ...(this.people ? [el('i', {}), `${this.people.now} ${t('hereNow')} · ${this.people.total.toLocaleString(lang)} ${t('visits')}`] : []));
+  setVisits(v: Visits) { this.people = v; document.querySelectorAll('.crowd').forEach((q) => q.replaceWith(this.crowd())); }
 
   constructor(private city: City, private act: Actions, private touch: boolean, private sky: SkyState) {
     this.root.append(this.pins, this.bar, this.gpsBox, this.caption, this.near, this.ride, this.card, this.skyBox, this.dialog);
@@ -87,7 +91,7 @@ export class UI {
   /** The one menu. Everything else on the screen stays out of the way. */
   openMenu() {
     const go = (f: () => void) => () => { this.dialog.close(); f(); }, item = (i: string, k: Key, f: () => void) => el('button', { onclick: go(f) }, icon(i), t(k));
-    this.sheet(t('menu'), el('div', { class: 'tiles' }, item(ICON.list, 'places', () => this.openList()), item(ICON.map, 'roads', () => this.openMap()), item(ICON.taxi, 'startTour', () => this.act.startTour()), item(ICON.bike, 'bike', () => this.act.bike()), item(ICON.train, 'train', () => this.act.train()), item(ICON.sound, this.act.quiet() ? 'soundOn' : 'soundOff', () => { this.act.sound(); }), item(ICON.fly, 'fly', () => { this.dialog.close(); this.act.fly(); }), item(ICON.sun, 'sky', () => this.openSky())), this.langs(), el('p', { class: 'muted' }, t(this.touch ? 'helpTouch' : 'helpKeys')));
+    this.sheet(t('menu'), el('div', { class: 'tiles' }, item(ICON.list, 'places', () => this.openList()), item(ICON.map, 'roads', () => this.openMap()), item(ICON.taxi, 'startTour', () => this.act.startTour()), item(ICON.bike, 'bike', () => this.act.bike()), item(ICON.train, 'train', () => this.act.train()), item(ICON.sound, this.act.quiet() ? 'soundOn' : 'soundOff', () => { this.act.sound(); }), item(ICON.fly, 'fly', () => { this.dialog.close(); this.act.fly(); }), item(ICON.sun, 'sky', () => this.openSky())), this.langs(), this.crowd(), el('p', { class: 'muted' }, t(this.touch ? 'helpTouch' : 'helpKeys')));
     this.dialog.classList.add('small');
   }
 
@@ -96,7 +100,7 @@ export class UI {
     const n = el('main', { class: 'intro' },
       el('div', { class: 'introtext' }, el('h1', {}, 'Nova Gorica'), el('p', { class: 'tagline' }, t('tagline')),
         el('div', { class: 'go' }, el('button', { class: 'primary', onclick: go(this.act.startWalk) }, t('startWalk')), el('button', { class: 'taxi', onclick: go(this.act.startTour) }, t('startTour'))),
-        el('p', { class: 'help' }, t(this.touch ? 'helpTouch' : 'helpKeys')), this.langs(),
+        this.crowd(), el('p', { class: 'help' }, t(this.touch ? 'helpTouch' : 'helpKeys')), this.langs(),
         el('p', { class: 'credit' }, `${t('credit')}: © OpenStreetMap contributors (ODbL) · GURS / ARSO (CC BY 4.0) · Mapzen Terrain Tiles`)));
     this.intro ? this.intro.replaceWith(n) : this.root.append(n);
     this.intro = n;

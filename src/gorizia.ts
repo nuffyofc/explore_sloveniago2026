@@ -5,7 +5,7 @@ import { tube } from './props';
 import type { World } from './world';
 
 /** Gorizia and Šempeter: churches, palaces, squares and fountains, drawn from street photos on their real outlines. */
-export interface Extra { jets: number[][]; pools: { p: P2[]; y: number }[] }
+export interface Extra { jets: number[][]; pools: { p: P2[]; y: number; deep?: number; square?: boolean; tint?: [number, number, number] }[] }
 type V3 = [number, number, number];
 export const GLOW = new THREE.Color(4, 4, 4) as unknown as string;
 const low = (w: World, Q: P2[]) => Math.min(...Q.map((q) => w.ground(q[0], q[1]))), IRON = '#2c3133', STONE = '#d8d2c4';

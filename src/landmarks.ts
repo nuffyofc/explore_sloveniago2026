@@ -3,7 +3,7 @@ import type { City } from './data';
 import { Builder, LAYER } from './facades';
 import { tube } from './props';
 import * as G from './gorizia';
-import { waterMaterial } from './materials';
+import { pond } from './pond';
 import { rinkAt } from './bevkov';
 import { RINK, type World } from './world';
 
@@ -522,7 +522,7 @@ export class Landmarks {
     drop([-978.3, 638.2], [-972.4, 647.5]); add(-978, 640, 25, (b) => kostanjevica(b, world)); drop([131.5, -1824.8]); add(131, -1825, 25, (b) => solkan(b, world));
     drop([-762.5, 911.4], [-768, 902.4]); add(-762, 911, 20, (b) => rafut(b, world)); add(-74, -30, 12, (b) => monuments(b, world)); this.spots.at(-1)!.r = 1200;
     // Gorizia and Šempeter
-    const x: G.Extra = { jets, pools: [] }, near = view > 3000 ? 700 : 260;
+    const x: G.Extra = { jets, pools: [{ p: [[-2.6, -3.5], [2.6, -3.5], [2.6, 3.5], [-2.6, 3.5]].map(([a, c]): P2 => [-106.3 + a * 0.968 - c * 0.25, -122 + a * 0.25 + c * 0.968]), y: world.ground(-106.3, -122) + 0.05, deep: 0.05, square: true, tint: [0.3, 0.33, 0.33] }] }, near = view > 3000 ? 700 : 260;
     drop([-1887, 1142]); add(-1887, 1142, 45, (b) => G.ignazio(b, world)); add(-1845, 1175, 90, (b) => G.vittoria(b, world, x, sign), near);
     drop([-1898, 1513], [-1873, 1510], [-1872, 1501]); add(-1898, 1513, 50, (b) => G.duomo(b, world, x));
     drop([-1780, 1638, 5]); add(-1781, 1615, 45, (b) => G.antonio(b, world, x), near * 2);
@@ -533,7 +533,8 @@ export class Landmarks {
     drop([-2180, 1833], [-2142, 1543], [-1824, 829], [-3558, 3669]); add(-2180, 1833, 2400, (b) => G.smallChurches(b, world));
     drop([-3269, 2514, 5]); add(-3270, 2514, 70, (b) => G.centrale(b, world, sign)); add(-2150, 1600, 900, (b) => G.corners(b, world, x, sign), near * 2);
     drop([-683, 2878], [-682, 2879]); add(-695, 2877, 50, (b) => G.sempeter(b, world, x)); drop([-648, 2788]); add(-648, 2788, 30, (b) => G.coronini(b, world)); drop([-1098, 4954, 5], [-1110, 4962]); add(-1098, 4954, 25, (b) => G.vrtojba(b, world));
-    this.group.add(this.basins(x.pools)); this.group.add(this.letters(words, night)); this.jets = this.water(jets); this.group.add(this.jets);
+    for (let i = 0; i < city.props.fountain.length; i += 3) { const cx = city.props.fountain[i] / 10, cz = city.props.fountain[i + 1] / 10, y = world.ground(cx, cz), round = (r: number) => Array.from({ length: 28 }, (_, k): P2 => [cx + Math.cos(k * 0.2244) * r, cz + Math.sin(k * 0.2244) * r]); x.pools.push({ p: round(2.32), y: y + 0.515 }, { p: round(0.72), y: y + 1.46 }); jets.push([cx, y + 1.45, cz, 0.6, 0, 0]); for (let k = 0; k < 6; k++) jets.push([cx + Math.cos(k * 1.047) * 0.8, y + 1.46, cz + Math.sin(k * 1.047) * 0.8, 0.1, Math.cos(k * 1.047) * 0.4, Math.sin(k * 1.047) * 0.4]); }
+    this.group.add(this.basins(x.pools, jets)); this.group.add(this.letters(words, night)); this.jets = this.water(jets); this.group.add(this.jets);
   }
   /** All names in one picture on one mesh. Bright at night. */
   private letters(w: { text: string; color: string; q: number[][] }[], night: { value: number }) {
@@ -545,12 +546,20 @@ export class Landmarks {
     const m = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.6, emissiveMap: t, emissive: '#fff', emissiveIntensity: 0 }), mesh = new THREE.Mesh(geo, m); mesh.onBeforeRender = () => { m.emissiveIntensity = night.value * 1.6; };
     return mesh;
   }
-  /** Still water in every basin, as one mesh. */
-  private basins(pools: G.Extra['pools']) { const b = new Builder(); for (const q of pools) lid(b, q.p, q.y, 1, '#fff'); const m = new THREE.Mesh(b.geometry(), waterMaterial()); m.frustumCulled = false; return m; }
+  /** Living water in every basin. */
+  private basins(pools: G.Extra['pools'], jets: number[][]) {
+    const g = new THREE.Group(), U = new THREE.Vector3(1, 0, 0), N = new THREE.Vector3(0, 0, 1);
+    for (const q of pools) {
+      const X = q.p.map((p) => p[0]), Z = q.p.map((p) => p[1]), cx = (Math.min(...X) + Math.max(...X)) / 2, cz = (Math.min(...Z) + Math.max(...Z)) / 2, r = Math.max(...q.p.map((p) => Math.hypot(p[0] - cx, p[1] - cz))), deep = q.deep ?? Math.min(0.55, r * 0.22);
+      const drops = jets.flatMap(([x, y, z, h, dx = 0, dz = 0]): [number, number, number, number][] => { const a = x + dx - cx, d = z + dz - cz; return Math.hypot(a, d) < r && y + h > q.y && y - q.y < 6 ? [[a, d, 0.16 + h * 0.12, 0.009 + h * 0.005]] : []; }).slice(0, 7);
+      g.add(pond({ a0: -r, a1: r, d0: -r, d1: r, round: !q.square, deep, tint: q.tint ?? [0.5, 0.62, 0.6], stone: true, outline: q.p.map((p): [number, number] => [p[0] - cx, p[1] - cz]), drops, jets: drops.slice(0, 6).map(([a, d]) => [a, d, 0.24]) }, (a, d) => [cx + a, q.y, cz + d], U, N, 130));
+    }
+    return g;
+  }
   private water(j: number[][]) {
-    const pos: number[] = [], up: number[] = [], dir: number[] = []; for (const [x, y, z, h, dx = 0, dz = 0] of j) for (let i = 0; i < 34; i++) { pos.push(x, y, z); up.push(i / 34, h, rnd(i, x)); dir.push(dx, dz); }
+    const pos: number[] = [], up: number[] = [], dir: number[] = []; for (const [x, y, z, h, dx = 0, dz = 0] of j) for (let i = 0; i < 90; i++) { pos.push(x, y, z); up.push(i / 90, h, rnd(i, x)); dir.push(dx, dz); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('up', new THREE.Float32BufferAttribute(up, 3)); g.setAttribute('dir', new THREE.Float32BufferAttribute(dir, 2));
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time: { value: 0 } }, vertexShader: 'attribute vec3 up; attribute vec2 dir; uniform float time; varying float vA; void main(){ float t = fract(up.x + time * 1.1); vec3 p = position; p.y += up.y * 4. * t * (1. - t); p.xz += (fract(vec2(up.z * 7.1, up.z * 13.3)) - .5) * .3 * t; float throwing = step(.001, dot(dir, dir)); p.xz += dir * t; p.y -= throwing * t * t * 1.1; vA = (1. - t * .6) * step(distance(p, cameraPosition), 110.); vec4 v = modelViewMatrix * vec4(p, 1.); gl_PointSize = 34. / max(.5, -v.z) + 1.; gl_Position = projectionMatrix * v; }', fragmentShader: 'varying float vA; void main(){ float r = length(gl_PointCoord - .5); if (r > .5) discard; gl_FragColor = vec4(vec3(.86, .92, .95), vA * .5 * smoothstep(.5, .1, r)); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }' });
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time: { value: 0 } }, vertexShader: 'attribute vec3 up; attribute vec2 dir; uniform float time; varying float vA; void main(){ float t = fract(up.x + time * 1.1); vec3 p = position; p.y += up.y * 4. * t * (1. - t); p.xz += (fract(vec2(up.z * 7.1, up.z * 13.3)) - .5) * (.1 + .3 * t * t); float throwing = step(.001, dot(dir, dir)); p.xz += dir * t; p.y -= throwing * t * t * 1.1; vA = (1. - t * .6) * step(distance(p, cameraPosition), 110.); vec4 v = modelViewMatrix * vec4(p, 1.); gl_PointSize = (14. + 26. * fract(up.z * 29.7) * fract(up.z * 29.7)) / max(.5, -v.z) + 1.; gl_Position = projectionMatrix * v; }', fragmentShader: 'varying float vA; void main(){ float r = length(gl_PointCoord - .5); if (r > .5) discard; gl_FragColor = vec4(vec3(.86, .92, .95), vA * .5 * smoothstep(.5, .1, r)); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }' });
     const p = new THREE.Points(g, m); p.frustumCulled = false; return p;
   }
   update(x: number, z: number, time: number) {

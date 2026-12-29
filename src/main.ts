@@ -34,6 +34,8 @@ import { Lift, type Stop } from './lift';
 import { CLUB, LIFT_DOORS, Mall } from './mall';
 import { Office } from './office';
 import { Film } from './film';
+import { waters } from './pond';
+import { visits } from './visits';
 import { Grass } from './grass';
 import { BORDER_VIEW, Scenes } from './scenes';
 import { Traffic } from './traffic';
@@ -89,7 +91,7 @@ function start(city: City) {
   const roomOffer = () => (mode !== 'walk' || fly || eda.inside ? null : rooms.hall ? rooms.hall.offer() : ((q) => q && { text: t(q.text), go: () => enter(q.go) })(rooms.offer(me.x, me.z)) ?? (!rooms.inside && mall.near(me.x, me.z) ? { text: t('enter_mall'), go: () => enter('mall') } : null));
   sky.base = city.base ?? 0;
   scene.add(sky.dome, sun, rain.mesh, scenery.group, taxi.car, eda.group, traffic.group, grass.mesh, rooms.group, scenes.group, bevkov.group, fireworks.group, bike.car, rail.group, far.points, meadow.group, home.group, mall.group, baths.group, flats.group, office.group, lift.group, counter.group);
-  loadSurfaces(!phone, aniso).catch((e) => console.error('surfaces', e)); // the city still works without them
+  waters.phone = phone; loadSurfaces(!phone, aniso).catch((e) => console.error('surfaces', e)); // the city still works without them
   let finish: Finish | null = phone ? null : new Finish(gl, scene, cam);
 
   // ---------- visitor ----------
@@ -175,7 +177,7 @@ function start(city: City) {
   const seasonNow = () => { const m = new Date().getMonth(); return m === 11 || m < 2 ? 2 : m > 8 ? 1 : 0; };
   const asked = new URLSearchParams(location.search).get('place');
   stand(byId(city.places.some((p) => p.id === asked) ? asked! : 'bevkov-trg'));
-  ui.showIntro();
+  ui.showIntro(); visits((v) => ui.setVisits(v));
 
   // ---------- controls ----------
   const keys = new Set<string>(), stick = { id: -1, x0: 0, y0: 0, x: 0, y: 0 }, knob = document.getElementById('stick')!;
@@ -323,6 +325,7 @@ function start(city: City) {
     { const riding = mode === 'taxi'; traffic.update(dt, P, eda.inside || rooms.inside || riding || mode === 'train' ? null : mode === 'bike' ? { x: me.x, z: me.z, h: bike.heading, v: bike.speed, long: 0.9 } : { x: me.x, z: me.z, h: 0, v: 0, long: 0.6 }, Q.view); grass.update(P, scenery.lawn, scenery.painted); if (rooms.inside || eda.inside) grass.mesh.visible = false; meadow.update(P, scenery.lawn, scenery.painted); if (rooms.inside || eda.inside) meadow.group.visible = false; eda.update(P); rooms.update(P, dt); }
     cam.getWorldDirection(v); const face = Math.atan2(v.x, -v.z), half = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * Math.max(1, cam.aspect)) + Math.abs(cam.rotation.x) * 0.5;
     scenery.update(P.x, P.z, face, Math.abs(v.y) > 0.8 ? 3.1 : half);
+    waters.update(dt, gl, scene, cam, rooms.inside === 'baths' ? baths.group : null, [sky.dome, sun], [grass.mesh, meadow.group, far.points, rain.mesh]);
     if (finish) finish.render(dt, gl.toneMappingExposure); else gl.render(scene, cam);
     pins();
     if (ui.started) {

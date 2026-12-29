@@ -71,7 +71,7 @@ export class Props {
       for (let i = -2; i <= 2; i++) { const a = x + Math.cos(h) * i * 0.8, c = z + Math.sin(h) * i * 0.8, u = Math.sin(h) * 0.35, v = -Math.cos(h) * 0.35; tube(b, a - u, c - v, y, y + 0.8, 0.025, '#9aa1a4'); tube(b, a + u, c + v, y, y + 0.8, 0.025, '#9aa1a4'); b.box(a, y + 0.77, c, 0.025, y + 0.82, 0.37, h, '#9aa1a4'); }
       if (k === 'bicycle_rental') { const a = x + Math.cos(h) * 2.6, c = z + Math.sin(h) * 2.6; b.box(a, y, c, 0.28, y + 1.9, 0.1, h, '#2a6f58'); b.box(a, y + 1.1, c, 0.2, y + 1.7, 0.11, h, '#eef0ec'); }
     });
-    each('fountain', 3, (x, y, z) => { tube(b, x, z, y, y + 0.5, 2.6, '#c9c3b6', 20); tube(b, x, z, y + 0.4, y + 0.51, 2.3, '#3b6d74', 20); tube(b, x, z, y, y + 1.3, 0.3, '#c9c3b6', 10); tube(b, x, z, y + 1.3, y + 1.45, 0.8, '#c9c3b6', 12); });
+    each('fountain', 3, (x, y, z) => { tube(b, x, z, y, y + 0.5, 2.6, '#c9c3b6', 20); tube(b, x, z, y, y + 1.3, 0.3, '#c9c3b6', 10); tube(b, x, z, y + 1.3, y + 1.45, 0.8, '#c9c3b6', 12); });
     return b.pos.length ? b.geometry() : null;
   }
 }

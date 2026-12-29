@@ -215,18 +215,4 @@ vec4 mvPosition = viewMatrix * vec4(bent, 1.); gl_Position = projectionMatrix * 
   m.customProgramCacheKey = () => `grass${reach}`;
   return m;
 }
-/** Moving water: ripples that run with the wind, rings of rain, and the sky in it. */
-export function waterMaterial(colour = '#2c6a72') {
-  const m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.05, metalness: 0.15, transparent: true, opacity: 0.86 });
-  m.onBeforeCompile = (s) => {
-    shared(s); s.vertexShader = VERT(s.vertexShader);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', GLSL)
-      .replace('#include <normal_fragment_maps>', `vec2 P = vG.xz; vec2 a = P * 2.1 + uDrift * vec2(.5, .2) + uTime * .22, b = P * 5.3 - uTime * vec2(.35, .5); float e = .12;
-vec2 slope = vec2(ns(a + vec2(e, 0.)) - ns(a - vec2(e, 0.)), ns(a + vec2(0., e)) - ns(a - vec2(0., e))) * .9 + vec2(ns(b + vec2(e, 0.)) - ns(b - vec2(e, 0.)), ns(b + vec2(0., e)) - ns(b - vec2(0., e))) * .6;
-float ring = sin(length(fract(P * 1.7) - .5) * 60. - uTime * 12.) * exp(-length(fract(P * 1.7) - .5) * 9.) * step(.4, hs(floor(P * 1.7) + floor(uTime * 1.9))) * uWet; slope += ring * .3;
-normal = normalize(normal + (viewMatrix * vec4(-slope.x, 0., -slope.y, 0.)).xyz * (.35 + uWind * .5) * smoothstep(120., 10., length(vG - cameraPosition)));`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat net = abs(ns(vG.xz * 3.1 + uTime * .5) - ns(vG.xz * 3.1 - uTime * .4 + 7.)); totalEmissiveRadiance += diffuseColor.rgb * (lamp(vG) + smoothstep(.09, .0, net) * uDay * .35);');
-  };
-  m.customProgramCacheKey = () => 'water'; return m;
-}
 export const grey = (v: string) => { const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d')!; g.fillStyle = v; g.fillRect(0, 0, 1, 1); return new THREE.CanvasTexture(c); };

@@ -24,7 +24,7 @@ const PLASTER = [
 const TILES = ['#b06a50', '#a85c42', '#bb7456', '#9c5a45', '#b5684a'];
 /** Gives every ordinary house the colours of its own town. Runs once, before anything is built. */
 export function dress(c: City) {
-  readBorder(c); c.props.fountain = c.props.fountain.filter((_, i, l) => { const k = i - (i % 3); return Math.hypot(l[k] / 10 + 1883, l[k + 1] / 10 - 1170) > 6; }); // modelled by hand in its true place
+  readBorder(c); c.props.fountain = c.props.fountain.filter((_, i, l) => { const k = i - (i % 3); return [[-1883, 1170], [-1694, 749]].every(([x, z]) => Math.hypot(l[k] / 10 - x, l[k + 1] / 10 - z) > 6); }); // modelled by hand in their true places
   const plain = new Set('#d8dcd6 #e8e4da #ecd2b4 #f2eee4 #e6d3b8 #f0dfc6 #d9cdbb #e9dcc3 #efe6d6 #ddd6cb'.split(' '));
   for (const b of c.buildings) {
     const x = b.p[0] / 10, z = b.p[1] / 10, t = cityOf(x, z), r = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1; b.c = t; if (t === GO && oldTown(x, z) > 0.3) { b.o = 1; if (b.k === 3) b.k = 1; }
