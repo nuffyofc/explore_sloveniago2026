@@ -1,58 +1,154 @@
 import * as THREE from 'three';
 import type { Building } from './data';
-import { Builder, LAYER } from './facades';
-import { habsburg, wantsHabsburg } from './habsburg';
+import { ACCENT, BARS, BITUMEN, Builder, GRAVEL, LAYER, paint, PANE } from './facades';
+import { fine, habsburg } from './habsburg';
+import { areaOf, lookOf, rnd, type Look, type Shape } from './looks';
 
-const UPPER = [LAYER.house, LAYER.block, LAYER.office, LAYER.industrial, LAYER.plain, LAYER.church, LAYER.plain, LAYER.civic];
-const roofTint = new THREE.Color();
+const roofTint = new THREE.Color(), CONCRETE = '#cfccc4', WHITE = '#f1efe9';
+const shadeOf = (c: string, k: number) => `#${new THREE.Color(c).multiplyScalar(k).getHexString()}`;
+type Rail = 'solid' | 'bars' | 'glass' | 'panel';
 
-export function addBuilding(out: Builder, b: Building) {
-  if (wantsHabsburg(b)) return habsburg(out, b); // Gorizia and Šempeter
-  const y0 = b.b / 10, top = b.t / 10, H = top - y0;
-  const roof = roofTint.set(b.r).clone().multiplyScalar(1.25);
-  const tint = parseInt(b.r.slice(1), 16), tiled = b.q && b.y && !([1, 2, 3, 7].includes(b.k) && areaOf(b.p) > 350 && (tint >> 16) - (tint & 255) < 28); // big blocks with grey roofs are flat, whatever the scan suggests
-  const old = !!b.o && [0, 1, 2, 4, 7].includes(b.k) && H > 5, flatOld = old && !tiled && areaOf(b.p) < 1600, grand = old && H > 13;
-  const rings = [b.p, ...(b.h ?? [])];
-  if (b.k === 6) { // open canopy: slab on posts
-    slab(out, b, top - 0.35, top, roof);
-    const every = Math.max(2, Math.ceil(b.p.length / 2 / 8) * 2);
-    for (let i = 0; i < b.p.length; i += every) out.box(b.p[i] / 10, y0, b.p[i + 1] / 10, 0.1, top - 0.35, 0.1, 0, '#8b8f8f');
-    return;
+/** One stretch of outer wall, seen from outside. `s` runs along it, `d` stands out from it. */
+class Wall {
+  constructor(readonly o: Builder, readonly ax: number, readonly az: number, readonly bx: number, readonly bz: number, readonly n: number[], readonly L: number, readonly ux = (bx - ax) / L, readonly uz = (bz - az) / L) {}
+  p(s: number, d: number, y: number) { return [this.ax + this.ux * s + this.n[0] * d, y, this.az + this.uz * s + this.n[2] * d]; }
+  /** Upright piece facing out (or in, with side -1). */
+  face(s0: number, s1: number, d: number, lo: number, hi: number, layer: number, c: string, u = 1, v = 1, u0 = 0, v0 = 0, side = 1) {
+    const A = this.p(s0, d, lo), B = this.p(s1, d, lo), C = this.p(s1, d, hi), D = this.p(s0, d, hi), n = side > 0 ? this.n : [-this.n[0], 0, -this.n[2]];
+    this.o.tri(A, B, C, n, [[u0, v0], [u0 + u, v0], [u0 + u, v0 + v]], layer, c); this.o.tri(A, C, D, n, [[u0, v0], [u0 + u, v0 + v], [u0, v0 + v]], layer, c);
   }
-  const split = (b.f === 1 || b.k === 1 || b.k === 2 || grand) && H > 3.4, shopTop = y0 + 0.6 + 3.2, up = old ? (grand ? LAYER.noble : LAYER.old) : b.c === 2 && b.k === 0 ? LAYER.villa : UPPER[b.k];
-  const floor = b.k === 5 ? Math.max(6, H) : b.k === 3 ? Math.max(4, H / Math.max(1, Math.round(H / 6))) : b.k === 7 ? 4.3 : old ? 3.5 : 3;
-  rings.forEach((r, ri) => {
-    let area = 0;
-    for (let i = 0; i < r.length; i += 2) { const o = (i + 2) % r.length; area += r[i] * r[o + 1] - r[o] * r[i + 1]; }
-    const out_ = (area > 0 ? 1 : -1) * (ri ? -1 : 1);
-    for (let i = 0; i < r.length; i += 2) {
-      const o = (i + 2) % r.length, ax = r[i] / 10, az = r[i + 1] / 10, bx = r[o] / 10, bz = r[o + 1] / 10, L = Math.hypot(bx - ax, bz - az);
-      if (L < 0.1) continue;
-      const n = [((bz - az) / L) * out_, 0, (-(bx - ax) / L) * out_], bays = Math.max(1, Math.round(L / (b.k === 5 ? 5 : b.k === 3 ? 6 : 3.3)));
-      const wall = (lo: number, hi: number, layer: number, floors: number) => out.quad([ax, lo, az], [bx, lo, bz], [bx, hi, bz], [ax, hi, az], n, bays, floors, layer, b.w);
-      const small = L < 1.8;
-      if (split && !small) {
-        wall(y0, shopTop, b.f ? LAYER.shop : grand ? LAYER.arcade : up, 1);
-        if (top - shopTop > 1.2) wall(shopTop, top, up, Math.max(1, Math.round((top - shopTop) / floor)));
-        else if (top > shopTop) wall(shopTop, top, LAYER.plain, 1);
-        if (old && L > 8) iron(out, [ax, az], [bx, bz], n, bays, shopTop, (top - shopTop) / Math.max(1, Math.round((top - shopTop) / floor)), b.p[0]); else if (b.k === 1 && L > 9) balconies(out, [ax, az], [bx, bz], n, bays, shopTop, top, Math.max(1, Math.round((top - shopTop) / floor)));
-      } else wall(y0, top, small ? LAYER.plain : up, Math.max(1, Math.round(H / floor)));
-    }
-  });
-  slab(out, b, top, top, roof);
-  if (flatOld) { mansard(out, b, top, roof); return; }
-  if (!tiled && b.k !== 4 && b.k !== 5) flatRoof(out, b, top, y0);
-  if (tiled) pitched(out, b.q!.map((v) => v / 10), top, b.y! / 10, roof, b.w);
+  flat(s0: number, s1: number, d0: number, d1: number, y: number, up: 1 | -1, c: string) { this.o.quad(this.p(s0, d0, y), this.p(s1, d0, y), this.p(s1, d1, y), this.p(s0, d1, y), [0, up, 0], 1, 1, LAYER.plain, c); }
+  cheek(s: number, d0: number, d1: number, lo: number, hi: number, dir: 1 | -1, c: string, layer: number = LAYER.plain, u = 1) { this.o.quad(this.p(s, d0, lo), this.p(s, d1, lo), this.p(s, d1, hi), this.p(s, d0, hi), [this.ux * dir, 0, this.uz * dir], u, 1, layer, c); }
+  /** Box without a back: a slab, a strip, a post. */
+  box(s0: number, s1: number, d0: number, d1: number, lo: number, hi: number, c: string, under = true) { this.face(s0, s1, d1, lo, hi, LAYER.plain, c); this.cheek(s0, d0, d1, lo, hi, -1, c); this.cheek(s1, d0, d1, lo, hi, 1, c); this.flat(s0, s1, d0, d1, hi, 1, c); if (under) this.flat(s0, s1, d0, d1, lo, -1, c); }
+  /** Balcony front. */
+  rail(s0: number, s1: number, d: number, y: number, kind: Rail, c: string, ends = 0) {
+    const h = 1.02, layer = kind === 'bars' ? LAYER.plain + BARS : kind === 'glass' ? LAYER.plain + PANE : kind === 'panel' ? LAYER.panel : LAYER.plain, u = kind === 'panel' ? Math.max(1, Math.round((s1 - s0) / 3)) : s1 - s0;
+    this.face(s0, s1, d, y, y + h, layer, c, u); this.face(s0, s1, d - 0.09, y, y + h, layer, c, u, 1, 0, 0, -1); if (fine.on && kind !== 'bars') this.flat(s0, s1, d - 0.09, d, y + h, 1, c);
+    if (ends) for (const [s, k] of [[s0, -1], [s1, 1]] as const) { this.cheek(s, 0, d, y, y + h, k, c, layer, ends); this.cheek(s - k * 0.05, 0, d, y, y + h, k > 0 ? -1 : 1, c, layer, ends); }
+  }
+}
+/** One window axis: what is drawn upstairs, on the ground floor, and whether a loggia (L) or balcony (B) hangs there. */
+interface Axis { l: number; g?: number; r?: 'L' | 'B'; c?: string }
+interface Style { rail: Rail; railC: string; slab: string; depth: number }
+
+/** Lays the storeys of one wall: runs of equal axes become one piece, so a long block stays cheap. */
+function dress(w: Wall, axes: Axis[], lo: number, hi: number, floors: number, wall: string, st: Style, off: number, ground = false) {
+  const n = axes.length, W = w.L / n, fh = (hi - lo) / floors, of = (a: Axis) => (ground ? a.g ?? a.l : a.l);
+  for (let i = 0; i < n; ) {
+    const a = axes[i], r = ground ? undefined : a.r; let j = i + 1; while (j < n && of(axes[j]) === of(a) && (ground ? undefined : axes[j].r) === r && axes[j].c === a.c) j++;
+    const s0 = i * W, s1 = j * W, k = j - i, c = a.c ?? wall;
+    if (r === 'L') loggia(w, s0, s1, lo, fh, floors, k, of(a), c, st, off + i); else w.face(s0, s1, 0, lo, hi, of(a), c, k, floors, off + i, off % 7);
+    if (r === 'B') { const e = Math.min(0.35, W * 0.1); for (let f = 0; f < floors; f++) balcony(w, s0 + e, s1 - e, lo + f * fh, st); if (k > 2 && st.rail !== 'bars') for (let q = 2; q < k; q += 2) for (const m of [1, -1] as const) w.cheek(s0 + q * W + m * 0.05, 0, st.depth - 0.1, lo, hi - fh * 0.12, m, wall); }
+    i = j;
+  }
+}
+function balcony(w: Wall, s0: number, s1: number, y: number, st: Style) {
+  const t = y + 0.06; w.box(s0, s1, 0, st.depth, t - 0.18, t, st.slab); w.rail(s0, s1, st.depth + 0.01, st.rail === 'solid' ? t - 0.18 : t, st.rail, st.railC, st.depth);
+}
+/** A true recess: back wall, cheeks, floors and fronts. */
+function loggia(w: Wall, s0: number, s1: number, lo: number, fh: number, floors: number, k: number, layer: number, c: string, st: Style, off: number) {
+  const D = 1.35, hi = lo + fh * floors, W = (s1 - s0) / k, dim = shadeOf(c, 0.9); w.face(s0, s1, -D, lo, hi, layer, dim, k, floors, off, off % 5); w.cheek(s0, -D, 0, lo, hi, 1, dim); w.cheek(s1, -D, 0, lo, hi, -1, dim);
+  for (let q = 1; q < k; q++) { const s = s0 + q * W; w.cheek(s - 0.08, -D, 0, lo, hi, -1, dim); w.cheek(s + 0.08, -D, 0, lo, hi, 1, dim); w.face(s - 0.08, s + 0.08, 0, lo, hi, LAYER.plain, c); }
+  for (let f = 0; f < floors; f++) { const y = lo + f * fh; w.flat(s0, s1, -D, 0, y + 0.05, 1, '#b9b5ad'); w.flat(s0, s1, -D, 0, y - 0.13, -1, WHITE); w.face(s0, s1, 0.03, y - 0.13, y + 0.05, LAYER.plain, st.slab); w.rail(s0, s1, 0.02, y + 0.05, st.rail, st.railC); }
+  w.flat(s0, s1, -D, 0, hi, -1, WHITE);
 }
 
-const areaOf = (r: number[]) => { let a = 0; for (let i = 0; i < r.length; i += 2) { const o = (i + 2) % r.length; a += r[i] * r[o + 1] - r[o] * r[i + 1]; } return Math.abs(a) / 200; };
+const FRAMES = [0, 0, 0, 0, 1, 1, 3, 2], PAL = ACCENT.map((c) => new THREE.Color(c)), tmp = new THREE.Color();
+const accentNo = (l: Look, r: number) => (l.shutters === 'brown' ? 1 : l.shutters === 'green' ? 2 : l.shutters === 'grey' ? 0 : l.shutters === 'white' ? 3 : [1, 1, 1, 2, 2, 0, 3, 7][Math.floor(r * 8)]);
+/** Nearest of the eight fixed paints, for panels drawn into a picture. */
+function near(c: string) { tmp.set(c); let best = 9, at = 0; PAL.forEach((p, i) => { const d = Math.hypot(p.r - tmp.r, p.g - tmp.g, p.b - tmp.b); if (d < best) { best = d; at = i; } }); return at; }
 
-function slab(out: Builder, b: Building, lo: number, y: number, color: THREE.Color) {
+export function addBuilding(out: Builder, b: Building) {
+  const k = lookOf(b); if (k.fine) return habsburg(out, b);
+  const y0 = b.b / 10, top = b.t / 10, H = top - y0, roof = roofTint.set(b.r).clone().multiplyScalar(1.25), wall = b.w, q = b as Shape, area = areaOf(b.p), r = (i: number) => rnd(k.seed, i), rings = [b.p, ...(b.h ?? [])];
+  if (b.k === 6) { // open canopy: slab on posts
+    slab(out, b, top - 0.35, top, roof); const every = Math.max(2, Math.ceil(b.p.length / 2 / 8) * 2);
+    for (let i = 0; i < b.p.length; i += every) out.box(b.p[i] / 10, y0, b.p[i + 1] / 10, 0.1, top - 0.35, 0.1, 0, '#8b8f8f'); return;
+  }
+  const shape = k.roof ? ['flat', 'gable', 'hip', 'shed'].indexOf(k.roof) : q.s, tint = parseInt(b.r.slice(1), 16), clay = (tint >> 16) - (tint & 255) > 28;
+  const tiled = !!(b.q && b.y) && (shape === undefined ? !([1, 2, 3, 7].includes(b.k) && area > 350 && !clay) : shape > 0); // big blocks with grey roofs are flat, whatever the scan suggests
+  const t = k.type, hood = !tiled && !b.h?.length && area < 1600 && (shape !== undefined ? shape > 0 : t === 'old' || (b.k === 0 && area < 420 && H < 11 && (tint >> 16) - (tint & 255) > 8));
+  const home = t === 'block' || t === 'tower' || t === 'row', house = t === 'house' || t === 'villa' || t === 'farm', shed = b.k === 4 || (H < 4.2 && area < 60), ground = y0 + 0.6;
+  // ---------- storeys ----------
+  const shop = !!b.f && H > 3.4, nominal = home ? 2.85 : house ? 2.9 : t === 'old' ? 3.05 : t === 'office' || t === 'glass' ? 3.4 : t === 'school' ? 3.7 : 3; let n = q.l ?? 0; { const fh = (top - ground) / (n || 0.01); if (fh < 2.35 || fh > 4.6) n = Math.max(1, Math.round((top - ground) / nominal)); }
+  const spare = home && !shop ? top - ground - n * 2.85 : 0, cellar = spare > 0.5 ? Math.min(1.4, spare) : 0, fh = (top - ground - cellar) / n, g0 = ground + cellar;
+  const lines: Wall[] = []; let longest = 0;
+  rings.forEach((g, ri) => { let a = 0; for (let i = 0; i < g.length; i += 2) { const o = (i + 2) % g.length; a += g[i] * g[o + 1] - g[o] * g[i + 1]; } const s = (a > 0 ? 1 : -1) * (ri ? -1 : 1);
+    for (let i = 0; i < g.length; i += 2) { const o = (i + 2) % g.length, ax = g[i] / 10, az = g[i + 1] / 10, bx = g[o] / 10, bz = g[o + 1] / 10, L = Math.hypot(bx - ax, bz - az); if (L < 0.1) continue; lines.push(new Wall(out, ax, az, bx, bz, [((bz - az) / L) * s, 0, (-(bx - ax) / L) * s], L)); longest = Math.max(longest, L); } });
+  const main = lines.find((w) => w.L === longest); if (!main) return;
+  const frame = t === 'old' ? (r(30) < 0.6 ? 1 : 0) : FRAMES[Math.floor(r(30) * 8)], acc = accentNo(k, r(31)), P = (layer: number, a = acc) => layer + paint(a, frame), off = Math.floor(r(32) * 40), blank: number = LAYER.plain;
+  if (shed || t === 'hall' || t === 'church') { // no storeys to speak of
+    lines.forEach((w, i) => {
+      if (w.L < 1.8 || (shed && w.L < 2.6)) return w.face(0, w.L, 0, y0, top, blank, wall);
+      const m = Math.max(1, Math.round(w.L / (shed ? 3.2 : t === 'church' ? 5 : 5.5))), u = off + i, thirds = Math.max(1, Math.round(w.L / 3));
+      if (shed) return w.face(0, w.L, 0, y0, top, w === main && b.k === 4 && H < 4.4 && r(33) < 0.6 ? P(LAYER.garage) : r(34 + i) < 0.4 ? P(LAYER.small) : blank, wall, m, Math.max(1, Math.round(H / 3)), u);
+      if (t === 'church') return w.face(0, w.L, 0, y0, top, LAYER.church, wall, m, 1);
+      const skin = r(35) < 0.65 ? LAYER.clad : blank, g1 = Math.min(top, y0 + 3.8), band = H > 4.6 ? Math.max(g1, top - 3) : top;
+      if (H > 3.4 && (shop || (b.k === 2 && w === main))) { w.face(0, w.L, 0, y0, g1, P(LAYER.shop, near(k.accent)), wall, Math.max(1, Math.round(w.L / 3.3)), 1, u); if (top > g1 + 0.1) w.face(0, w.L, 0, g1, top, skin, wall, thirds, (top - g1) / 3, u); return; }
+      if (H > 4.2 && w.L > 9) for (let a = 0; a < m; a++) { const on = rnd(k.seed + i * 3.1, 40 + a) < 0.24; w.face((a * w.L) / m, ((a + 1) * w.L) / m, 0, y0, g1, on ? P(LAYER.gate, [3, 4, 7, 0][off % 4]) : skin, wall, on ? 1 : 2, on ? 1 : 1.25, u + a); } else w.face(0, w.L, 0, y0, g1, skin, wall, thirds, 1.25, u);
+      if (band > g1 + 0.1) w.face(0, w.L, 0, g1, band, skin, wall, thirds, (band - g1) / 3, u); if (band < top - 0.1) w.face(0, w.L, 0, band, top, w.L > 8 ? P(LAYER.industrial, 3) : skin, wall, m, 1, u);
+    });
+  } else {
+    const kind = Math.floor(k.estate * 4), modern = home && (k.win === 'tall' || (!k.seen && r(37) > 0.93)), want = k.balcony ?? (home ? (['loggia', 'single', 'loggia', 'row'] as const)[(kind + (r(38) < 0.25 ? 1 : 0)) % 4] : house && r(39) < 0.6 ? 'single' : 'none');
+    const st: Style = modern ? { rail: 'glass', railC: '#dfe6e6', slab: WHITE, depth: 1.5 } : home ? { rail: (['solid', 'bars', 'panel', 'solid'] as const)[(kind + Math.floor(r(40) * 1.4)) % 4], railC: '', slab: CONCRETE, depth: 1.2 } : { rail: r(41) < 0.5 ? 'bars' : 'solid', railC: '', slab: CONCRETE, depth: 1.15 };
+    if (!st.railC) st.railC = st.rail === 'bars' ? ['#54585a', '#6d4a34', '#8a8f91'][Math.floor(r(42) * 3)] : k.seen || (home && r(43) < 0.45) ? k.accent : [WHITE, CONCRETE, wall][Math.floor(r(43) * 3)];
+    const big = k.win === 'strip' ? P(LAYER.ribbon, near(k.accent)) : modern ? LAYER.modern + paint(near(k.accent), 2) : k.win === 'small' ? P(LAYER.small) : house && k.shutters !== 'none' && k.shutters !== 'roller' && (k.shutters || r(44) < 0.5) ? P(LAYER.house) : t === 'old' && k.shutters !== 'roller' ? P(k.shutters === 'none' ? LAYER.barred : LAYER.old) : P(LAYER.villa);
+    const work = t === 'glass' ? LAYER.curtain : t === 'school' ? P(k.win === 'strip' || r(45) < 0.45 ? LAYER.ribbon : LAYER.civic, near(k.accent)) : t === 'office' ? P(k.win === 'strip' || r(45) < 0.5 ? LAYER.ribbon : r(46) < 0.5 ? LAYER.office : LAYER.villa, near(k.accent)) : 0, small = P(LAYER.small);
+    const stairs = home && !modern && r(47) < 0.7 ? P(LAYER.stair) : small, stairC = home && r(48) < 0.3 ? k.accent : undefined, bay = t === 'old' ? 2.9 : home ? 3.15 : 3.4, ends = home && r(49) < 0.35 ? k.accent : wall, street = r(50) < 0.5;
+    lines.forEach((w, wi) => {
+      const m = Math.max(1, Math.round(w.L / bay)), along = Math.abs(w.ux * main.ux + w.uz * main.uz) > 0.8, front = along && w.n[0] * main.n[0] + w.n[2] * main.n[2] > 0 === street, end = home && t !== 'tower' && !along && w.L < 17 && longest > w.L * 1.3, seed = (i: number) => rnd(k.seed + wi * 5.7, i), side = !along && w.L < 9 && t === 'old', c = end ? ends : wall;
+      let axes: Axis[] = [];
+      if (w.L < 1.9) { w.face(0, w.L, 0, y0, top, blank, c); return; }
+      if (work) for (let i = 0; i < m; i++) axes.push({ l: work, g: i === m >> 1 && front && !shop ? P(LAYER.entry, 4) : work });
+      else if (end) for (let i = 0; i < m; i++) axes.push({ l: m > 2 && i === m >> 1 && r(51) < 0.6 ? small : m > 3 && r(52) < 0.3 && (i === 0 || i === m - 1) ? big : blank });
+      else if (home) { // staircase every five or six axes, balconies mirrored about it
+        const parts = Math.max(1, Math.round(m / 5.5)), hang: Axis['r'] = want === 'loggia' || (want === 'corner' && !modern) ? 'L' : want === 'none' ? undefined : 'B', both = t === 'tower' || r(53) < 0.3, way = Math.floor(r(54) * 3);
+        for (let i = 0; i < m; i++) {
+          const p = Math.floor((i * parts) / m), a0 = Math.ceil((p * m) / parts), a1 = Math.ceil(((p + 1) * m) / parts), mid = (a0 + a1 - 1) / 2, far = Math.abs(i - mid); let a: Axis = { l: big, g: big };
+          if (front && m > 2 && far < 0.6 && i <= mid) a = { l: stairs, g: P(LAYER.entry, 4), c: stairC }; else if (front && far < 1.7 && m > 4 && !modern) a = { l: P(LAYER.block) };
+          if ((!front || both) && hang && m > 1 && a.l !== stairs) { const inner = m < 4 || (i > 0 && i < m - 1), on = want === 'corner' ? i === 0 || i === m - 1 : want === 'row' ? inner : way === 0 ? far < 1.1 : way === 1 ? far > (a1 - a0) / 2 - 1.2 && inner : i % 3 === 1; if (on) a = { l: modern ? big : P(LAYER.french), g: big, r: hang }; }
+          axes.push(a);
+        }
+      } else { // houses: windows where rooms want them, one balcony, a door and perhaps a garage
+        for (let i = 0; i < m; i++) { const z = seed(i); axes.push({ l: z < (side ? 0.6 : 0.1) ? blank : !side && z < 0.24 ? small : big }); if (t === 'old' && !side) axes[i].g = P(LAYER.barred); }
+        if (w === main) {
+          if (want !== 'none' && t !== 'old' && n > 1) { const all = want === 'row', a0 = all ? 0 : Math.floor(seed(60) * Math.max(1, m - 1)), a1 = all ? m : Math.min(m, a0 + 1 + Math.floor(seed(61) * 2.4)); axes = axes.map((a, i) => (i >= a0 && i < a1 ? { l: P(LAYER.french), r: want === 'loggia' ? 'L' : 'B', g: a.l } : a)); }
+          if (!shop) { const at = Math.floor(seed(62) * m); axes[at].g = P(t === 'old' || t === 'farm' ? (w.L > 11 && r(63) < 0.45 ? LAYER.portal : LAYER.olddoor) : LAYER.entry, t === 'old' ? acc : 1); if (house && m > 2 && (k.ground === 'garage' || (!k.ground && r(64) < 0.35))) axes[at === 0 ? m - 1 : 0].g = P(LAYER.garage, [1, 3, 4, 3][off % 4]); }
+        }
+      }
+      let lo = g0, floors = n; const next = () => { lo = g0 + fh; floors = n - 1; };
+      if (shop) {
+        const s1 = Math.min(top, y0 + 3.8), rest = top - s1; w.face(0, w.L, 0, y0, s1, along || w.L > 6 ? P(LAYER.shop, Math.floor(r(36) * 8)) : blank, c, Math.max(1, Math.round(w.L / 3.3)), 1, off); if (rest < 1.2) { if (rest > 0) w.face(0, w.L, 0, s1, top, blank, c); return; }
+        lo = s1; const f = rest / Math.max(1, n - 1); floors = n > 1 && f > 2.3 && f < 4.4 ? n - 1 : Math.max(1, Math.round(rest / nominal));
+      } else {
+        const base = home ? '#b8b4ab' : k.ground === 'stone' ? '#b1a897' : t === 'old' ? '#bdb4a4' : '#c2beb5';
+        if (cellar) w.face(0, w.L, 0, y0, g0, LAYER.cellar, base, Math.max(1, Math.round(w.L / 3.1)), 1, off); else { w.face(0, w.L, 0, y0, ground, blank, base); if (w.L > 2.4 && k.ground !== 'glass') w.face(0, w.L, 0.025, y0, ground + (t === 'old' ? 0.45 : 0.3), k.ground === 'stone' ? LAYER.ashlar : blank, base, w.L / 2, 0.5); }
+        if (k.ground === 'glass' || (k.ground === 'shops' && !end)) { w.face(0, w.L, 0, g0, g0 + fh, k.ground === 'glass' ? LAYER.curtain : P(LAYER.shop, near(k.accent)), c, m, 1, off); next(); }
+        else if (k.ground === 'arcade' && along && w.L > 6) { const D = 2.2; w.face(0, w.L, -D, g0, g0 + fh, P(LAYER.shop, near(k.accent)), wall, m, 1, off); w.flat(0, w.L, -D, 0, g0 + fh, -1, WHITE); w.flat(0, w.L, -D, 0, g0, 1, CONCRETE); w.cheek(0, -D, 0, g0, g0 + fh, 1, wall); w.cheek(w.L, -D, 0, g0, g0 + fh, -1, wall); for (let i = 1; i < m; i += 2) { const s = (i * w.L) / m; w.box(s - 0.2, s + 0.2, -0.45, 0, g0, g0 + fh, CONCRETE, false); w.face(s - 0.2, s + 0.2, -0.45, g0, g0 + fh, blank, CONCRETE, 1, 1, 0, 0, -1); } next(); }
+        else if (axes.some((a) => a.r || (a.g !== undefined && a.g !== a.l))) { dress(w, axes, g0, g0 + fh, 1, c, st, off, true); next(); const W = w.L / m; if (fine.on && !cellar) axes.forEach((a, i) => { if (a.g !== undefined && Math.floor(a.g) === LAYER.entry) w.box((i + 0.5) * W - 1.1, (i + 0.5) * W + 1.1, 0, 1.15, g0 + 2.4, g0 + 2.55, home ? CONCRETE : WHITE); }); }
+      }
+      if (floors > 0) dress(w, axes, lo, top, floors, c, st, off);
+      if (!fine.on || w.L < 7) return;
+      if (home || house || t === 'old') for (const s of along && w.L > 24 ? [0.22, w.L - 0.22] : [w.L - 0.22]) { const z = t === 'old' ? '#6f6256' : r(55) < 0.5 ? '#9a9c9b' : '#7a5a48'; w.face(s - 0.05, s + 0.05, 0.12, y0 + 0.4, top, blank, z); w.cheek(s - 0.05, 0, 0.12, y0 + 0.4, top, -1, z); w.cheek(s + 0.05, 0, 0.12, y0 + 0.4, top, 1, z); } // rain pipe
+      if (home && !modern && along && !front && floors > 0) for (let i = 0; i < m; i++) if (!axes[i].r && seed(70 + i) < 0.22) { const s = ((i + 0.86) * w.L) / m, y = lo + (Math.floor(seed(90 + i) * floors) + 0.12) * ((top - lo) / floors); w.box(s - 0.38, s + 0.34, 0, 0.34, y, y + 0.56, '#dcdedd'); } // air conditioner
+    });
+  }
+  // ---------- roof ----------
+  slab(out, b, top, top, roof, tiled ? 0 : k.estate < 0.6 || area > 500 ? GRAVEL : BITUMEN);
+  if (hood) { mansard(out, b, top, roof); return; }
+  if (!tiled) { if (b.k !== 4 && b.k !== 5) flatRoof(out, b, top, y0, home || t === 'office' || t === 'school', k); return; }
+  const skin = t === 'hall' && !clay ? LAYER.seam : LAYER.tiles, chimneys = shed || t === 'hall' || t === 'church' ? 0 : home ? 9 : r(56) < 0.4 ? 2 : 1;
+  pitched(out, b.q!.map((v) => v / 10), top, b.y! / 10, roof, wall, shape, skin, chimneys, r(57));
+  for (const g of q.u ?? []) pitched(out, g.slice(0, 8).map((v) => v / 10), top, g[8] / 10, roof, wall, g[9], skin, 0, 0);
+}
+
+export function slab(out: Builder, b: Building, lo: number, y: number, color: THREE.Color, code = 0) {
   const pts = (r: number[]) => { const v: THREE.Vector2[] = []; for (let i = 0; i < r.length; i += 2) v.push(new THREE.Vector2(r[i] / 10, r[i + 1] / 10)); return v; };
   const outer = pts(b.p), holes = (b.h ?? []).map(pts), all = [outer, ...holes].flat();
   for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(outer, holes)) {
     const p = [all[i], all[j], all[k]];
-    out.tri([p[0].x, y, p[0].y], [p[1].x, y, p[1].y], [p[2].x, y, p[2].y], [0, 1, 0], p.map((q) => [q.x / 6, q.y / 6]), LAYER.plain, color);
+    out.tri([p[0].x, y, p[0].y], [p[1].x, y, p[1].y], [p[2].x, y, p[2].y], [0, 1, 0], p.map((q) => [q.x / 6, q.y / 6]), LAYER.plain + code, color);
     if (lo < y) out.tri([p[0].x, lo, p[0].y], [p[1].x, lo, p[1].y], [p[2].x, lo, p[2].y], [0, -1, 0], p.map((q) => [q.x / 6, q.y / 6]), LAYER.plain, '#9a9a96');
   }
   if (lo < y) for (let i = 0; i < outer.length; i++) {
@@ -64,75 +160,62 @@ function slab(out: Builder, b: Building, lo: number, y: number, color: THREE.Col
   }
 }
 
-/** Low wall round the edge, and a few plant boxes on large roofs. */
-function flatRoof(out: Builder, b: Building, top: number, y0: number) {
-  const r = b.p; let area = 0, cx = 0, cz = 0;
+/** Edge of a flat roof: either a low wall with a metal cap, or the thin slab standing out that the sixties loved. On top a lift house, vents and hatches. */
+export function flatRoof(out: Builder, b: Building, top: number, y0: number, eaves: boolean, k: Look) {
+  const r = b.p, size = areaOf(r); let area = 0, cx = 0, cz = 0;
   for (let i = 0; i < r.length; i += 2) { const o = (i + 2) % r.length; area += r[i] * r[o + 1] - r[o] * r[i + 1]; cx += r[i] / 10; cz += r[i + 1] / 10; }
-  const s = area > 0 ? 1 : -1, size = Math.abs(area) / 200, h = 0.45, t = 0.28;
-  if (size < 30) return;
+  if (size < 30) return; const s = area > 0 ? 1 : -1, thin = eaves && k.estate < 0.45, h = thin ? 0.24 : 0.42, t = thin ? 0.5 : 0.28, o_ = thin ? 0.45 : 0.04, cap = thin ? '#dedbd3' : '#a9aaa8', under = top - (thin ? 0.02 : 0.05);
   for (let i = 0; i < r.length; i += 2) {
-    const o = (i + 2) % r.length, ax = r[i] / 10, az = r[i + 1] / 10, bx = r[o] / 10, bz = r[o + 1] / 10, L = Math.hypot(bx - ax, bz - az);
-    if (L < 0.3) continue;
-    const nx = ((bz - az) / L) * s, nz = (-(bx - ax) / L) * s;
-    out.quad([ax, top, az], [bx, top, bz], [bx, top + h, bz], [ax, top + h, az], [nx, 0, nz], 1, 1, LAYER.plain, b.w);
-    out.quad([ax - nx * t, top, az - nz * t], [bx - nx * t, top, bz - nz * t], [bx - nx * t, top + h, bz - nz * t], [ax - nx * t, top + h, az - nz * t], [-nx, 0, -nz], 1, 1, LAYER.plain, b.w);
-    out.quad([ax, top + h, az], [bx, top + h, bz], [bx - nx * t, top + h, bz - nz * t], [ax - nx * t, top + h, az - nz * t], [0, 1, 0], 1, 1, LAYER.plain, '#b9b6b0');
+    const o = (i + 2) % r.length, ax = r[i] / 10, az = r[i + 1] / 10, bx = r[o] / 10, bz = r[o + 1] / 10, L = Math.hypot(bx - ax, bz - az); if (L < 0.3) continue;
+    const w = new Wall(out, ax, az, bx, bz, [((bz - az) / L) * s, 0, (-(bx - ax) / L) * s], L), e = thin ? o_ : 0;
+    w.face(-e, L + e, o_, under, top + h, LAYER.plain, thin ? cap : b.w); w.flat(-e, L + e, -t, o_, top + h, 1, cap); w.face(0, L, -t, top, top + h, LAYER.plain, cap, 1, 1, 0, 0, -1); w.flat(-e, L + e, 0, o_, under, -1, cap);
   }
-  if (size > 220 && top - y0 > 5) {
-    const turn = Math.atan2(r[3] - r[1], r[2] - r[0]), n = Math.min(5, 1 + Math.floor(size / 500)); cx /= r.length / 2; cz /= r.length / 2;
-    for (let i = 0; i < n; i++) { const d = (i - (n - 1) / 2) * 5; out.box(cx + Math.cos(turn) * d, top, cz + Math.sin(turn) * d, 1.1 + (i % 2) * 0.5, top + 1.1 + (i % 3) * 0.4, 0.9, turn, '#a9aeb0'); }
+  if (size > 160 && top - y0 > 5) {
+    const turn = Math.atan2(r[3] - r[1], r[2] - r[0]), n = Math.min(5, 1 + Math.floor(size / 400)); cx /= r.length / 2; cz /= r.length / 2; if (!inside(r, cx, cz)) return;
+    if (top - y0 > 15) out.box(cx, top, cz, 2.3, top + 2.5, 1.9, turn, b.w); else for (let i = 0; i < n; i++) { const d = (i - (n - 1) / 2) * 5, x = cx + Math.cos(turn) * d, z = cz + Math.sin(turn) * d; if (inside(r, x, z)) out.box(x, top, z, 0.45 + (i % 2) * 0.4, top + 0.9 + (i % 3) * 0.3, 0.4, turn, i % 2 ? '#b8bcbd' : '#b07a62'); }
   }
 }
+function inside(r: number[], x: number, z: number) { let on = false; x *= 10; z *= 10; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; }
 
 /** Low tiled roof on any outline: eaves all round, slopes drawn in towards the middle. */
 function mansard(out: Builder, b: Building, top: number, roof: THREE.Color) {
   const P: number[][] = []; for (let i = 0; i < b.p.length; i += 2) P.push([b.p[i] / 10, b.p[i + 1] / 10]); const n = P.length; let area = 0; P.forEach((p, i) => { const q = P[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }); const s = area > 0 ? 1 : -1, size = Math.abs(area) / 2;
   const off = (d: number) => P.map((p, i) => { const a = P[(i + n - 1) % n], c = P[(i + 1) % n], L0 = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, L1 = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1, n0 = [((p[1] - a[1]) / L0) * s, (-(p[0] - a[0]) / L0) * s], n1 = [((c[1] - p[1]) / L1) * s, (-(c[0] - p[0]) / L1) * s], k = Math.max(0.45, 1 + n0[0] * n1[0] + n0[1] * n1[1]); return [p[0] + ((n0[0] + n1[0]) / k) * d, p[1] + ((n0[1] + n1[1]) / k) * d]; });
-  const inset = Math.min(3.4, Math.sqrt(size) * 0.2), E = off(0.5), I = off(-inset), rise = inset * 0.62;
+  const inset = Math.min(3.4, Math.sqrt(size) * 0.2), E = off(0.5), I = off(-inset), rise = inset * 0.5;
   for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = E[i], c = E[j], e = I[j], f = I[i], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.2) continue; const nx = ((c[1] - a[1]) / L) * s, nz = (-(c[0] - a[0]) / L) * s, h = Math.hypot(rise, inset + 0.5);
-    out.quad([a[0], top, a[1]], [c[0], top, c[1]], [c[0], top + 0.22, c[1]], [a[0], top + 0.22, a[1]], [nx, 0, nz], 1, 1, LAYER.plain, '#efe6d4'); out.quad([a[0], top, a[1]], [c[0], top, c[1]], [P[j][0], top, P[j][1]], [P[i][0], top, P[i][1]], [0, -1, 0], 1, 1, LAYER.plain, '#e3d9c6');
-    out.quad([a[0], top + 0.22, a[1]], [c[0], top + 0.22, c[1]], [e[0], top + 0.22 + rise, e[1]], [f[0], top + 0.22 + rise, f[1]], [(nx * rise) / h, (inset + 0.5) / h, (nz * rise) / h], L / 2, h / 2, LAYER.tiles, roof); }
-  slab(out, { ...b, h: undefined, p: I.flat().map((v) => v * 10) }, top + 0.2 + rise, top + 0.22 + rise, roof);
-  if (size > 70) { const c = I.reduce((q, p) => [q[0] + p[0] / n, q[1] + p[1] / n], [0, 0]), t = Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]); for (const d of size > 260 ? [-3, 3] : [0.8]) { const x = c[0] + Math.cos(t) * d, z = c[1] + Math.sin(t) * d; out.box(x, top + rise, z, 0.5, top + rise + 1.3, 0.32, t, '#cdbba4'); out.box(x, top + rise + 1.3, z, 0.6, top + rise + 1.42, 0.42, t, '#8f7a68'); } }
-}
-/** One or two iron balconies on stone slabs, over the doorway. */
-function iron(out: Builder, a: number[], b: number[], n: number[], bays: number, lo: number, fh: number, seed: number) {
-  const ux = (b[0] - a[0]) / bays, uz = (b[1] - a[1]) / bays, L = Math.hypot(ux, uz), at = Math.floor(bays / 2), k = Math.abs(seed) % 3, D = 0.85, turn = Math.atan2(uz, ux); if (bays < 3 || k === 0) return;
-  const P = (t: number, d: number): [number, number] => [a[0] + ux * t + n[0] * d, a[1] + uz * t + n[2] * d];
-  for (let f = 0; f < k; f++) { const y = lo + f * fh + 0.12, w = 0.42, c = P(at + 0.5, D / 2); out.box(c[0], y - 0.16, c[1], L * w, y, D / 2, turn, '#e6dcc8'); const e = P(at + 0.5, D - 0.05); out.box(e[0], y + 0.95, e[1], L * w, y + 1.0, 0.025, turn, '#2b2f30'); for (let i = 0; i <= 12; i++) { const q = P(at + 0.5 - w + (i / 12) * w * 2, D - 0.05); out.box(q[0], y, q[1], 0.011, y + 0.96, 0.011, turn, '#2b2f30'); } for (const s of [-1, 1]) { const q = P(at + 0.5 + s * w, D / 2); out.box(q[0], y + 0.95, q[1], 0.025, y + 1, D / 2, turn, '#2b2f30'); for (let i = 1; i < 4; i++) { const r = P(at + 0.5 + s * w, (D * i) / 4); out.box(r[0], y, r[1], 0.011, y + 0.96, 0.011, turn, '#2b2f30'); } } }
+    out.quad([a[0], top, a[1]], [c[0], top, c[1]], [c[0], top + 0.16, c[1]], [a[0], top + 0.16, a[1]], [nx, 0, nz], 1, 1, LAYER.plain, '#8a7a6a'); out.quad([a[0], top, a[1]], [c[0], top, c[1]], [P[j][0], top, P[j][1]], [P[i][0], top, P[i][1]], [0, -1, 0], 1, 1, LAYER.plain, '#a08c78');
+    out.quad([a[0], top + 0.16, a[1]], [c[0], top + 0.16, c[1]], [e[0], top + 0.16 + rise, e[1]], [f[0], top + 0.16 + rise, f[1]], [(nx * rise) / h, (inset + 0.5) / h, (nz * rise) / h], L / 2, h / 2, LAYER.tiles, roof); }
+  slab(out, { ...b, h: undefined, p: I.flat().map((v) => v * 10) }, top + 0.14 + rise, top + 0.16 + rise, roof);
+  if (size > 70) { const c = I.reduce((q, p) => [q[0] + p[0] / n, q[1] + p[1] / n], [0, 0]), t = Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]); for (const d of size > 260 ? [-3, 3] : [0.8]) chimney(out, c[0] + Math.cos(t) * d, c[1] + Math.sin(t) * d, top + rise, top + rise + 1.3, t, size % 2 < 1); }
 }
 
-function balconies(out: Builder, a: number[], b: number[], n: number[], bays: number, lo: number, hi: number, floors: number) {
-  const ux = (b[0] - a[0]) / bays, uz = (b[1] - a[1]) / bays, fh = (hi - lo) / floors, D = 1.25, P = (t: number, d: number, y: number) => [a[0] + ux * t + n[0] * d, y, a[1] + uz * t + n[2] * d];
-  const L = Math.hypot(ux, uz), sx = [ux / L, 0, uz / L], back = sx.map((v) => -v), inn = n.map((v) => -v);
-  for (let i = 1; i < bays - 0.5; i += 2) for (let f = 0; f < floors; f++) {
-    const y = lo + f * fh + 0.12, l = i + 0.42, r = i + 1.0, rail = y + 1.0;
-    out.quad(P(l, 0, y), P(r, 0, y), P(r, D, y), P(l, D, y), [0, 1, 0], 1, 1, LAYER.plain, '#bdb9b1');
-    out.quad(P(l, 0, y - 0.16), P(r, 0, y - 0.16), P(r, D, y - 0.16), P(l, D, y - 0.16), [0, -1, 0], 1, 1, LAYER.plain, '#c9c5bd');
-    out.quad(P(l, D, y - 0.16), P(r, D, y - 0.16), P(r, D, rail), P(l, D, rail), n, 1, 1, LAYER.plain, '#d8d3c8');
-    out.quad(P(l, D - 0.06, y), P(r, D - 0.06, y), P(r, D - 0.06, rail), P(l, D - 0.06, rail), inn, 1, 1, LAYER.plain, '#c9c4b9');
-    for (const [t, m] of [[l, back], [r, sx]] as [number, number[]][]) for (const s of [1, -1]) out.quad(P(t, 0, y - 0.16), P(t, D, y - 0.16), P(t, D, rail), P(t, 0, rail), m.map((v) => v * s), 1, 1, LAYER.plain, '#d0cbc0');
-  }
+/** Brick or rendered, with a small tiled lid. */
+function chimney(out: Builder, x: number, z: number, lo: number, hi: number, turn: number, brick: boolean) {
+  out.box(x, lo, z, 0.38, hi, 0.28, turn, brick ? '#b8694c' : '#d6cbb9', brick ? LAYER.brick : LAYER.plain); out.box(x, hi, z, 0.46, hi + 0.09, 0.36, turn, '#b9a894'); if (fine.on) { out.box(x, hi + 0.09, z, 0.26, hi + 0.26, 0.18, turn, '#4c4541'); out.box(x, hi + 0.26, z, 0.48, hi + 0.33, 0.38, turn, '#a4573f'); }
 }
 
-/** Gable roof on the building's rectangle; near-square houses get a hipped one. */
-function pitched(out: Builder, q: number[], eave: number, ridge: number, color: THREE.Color, wall: string) {
+/** Pitched roof on a rectangle. `shape` 1 gable, 2 hip, 3 shed, and then the first side runs with the ridge; without it the long side does and near-square houses get a hip. */
+export function pitched(out: Builder, q: number[], eave: number, ridge: number, color: THREE.Color, wall: string, shape: number | undefined, layer: number, chimneys: number, r: number) {
   const P = [0, 1, 2, 3].map((i) => [q[i * 2], q[i * 2 + 1]]), d = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  if (d(P[0], P[1]) < d(P[1], P[2])) P.push(P.shift()!); // P0-P1 is now a long side
-  const L = d(P[0], P[1]), W = d(P[1], P[2]), o = 0.45, hip = L / W < 1.25, rise = ridge - eave;
+  if (!shape && d(P[0], P[1]) < d(P[1], P[2])) P.push(P.shift()!); // P0-P1 is now a long side
+  const L = d(P[0], P[1]) || 0.1, W = d(P[1], P[2]) || 0.1, o = 0.55, hip = shape ? shape === 2 : L / W < 1.25, rise = Math.max(0.05, ridge - eave);
   const u = [(P[1][0] - P[0][0]) / L, (P[1][1] - P[0][1]) / L], v = [(P[2][0] - P[1][0]) / W, (P[2][1] - P[1][1]) / W], c = [(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2];
-  const at = (a: number, b: number, y: number) => [c[0] + u[0] * a + v[0] * b, y, c[1] + u[1] * a + v[1] * b];
-  const drop = (rise * o) / (W / 2), low = eave - drop, el = L / 2 + (hip ? o : 0.3), ew = W / 2 + o, rl = hip ? Math.max(0.3, (L - W) / 2 + 0.8) : el, slope = Math.hypot(rise, W / 2);
+  const at = (a: number, b: number, y: number) => [c[0] + u[0] * a + v[0] * b, y, c[1] + u[1] * a + v[1] * b], N = (b: number, a = 0) => [u[0] * a + v[0] * b, 0, u[1] * a + v[1] * b], soffit = '#a08c78', edge = '#8a7a6a';
+  if (shape === 3) { // one slope, low along P0-P1, high along P2-P3
+    const sl = Math.hypot(rise, W), k = rise / W, el = L / 2 + 0.3, lo = eave - k * o, hi = ridge + k * 0.25, a = -W / 2 - o, z = W / 2 + 0.25, n = [(-v[0] * rise) / sl, W / sl, (-v[1] * rise) / sl];
+    out.quad(at(-el, a, lo + 0.08), at(el, a, lo + 0.08), at(el, z, hi + 0.08), at(-el, z, hi + 0.08), n, el, (sl + o) / 2, layer, color); out.quad(at(-el, a, lo), at(el, a, lo), at(el, z, hi), at(-el, z, hi), n.map((q) => -q), 1, 1, LAYER.plain, soffit);
+    out.quad(at(-el, a, lo), at(el, a, lo), at(el, a, lo + 0.08), at(-el, a, lo + 0.08), N(-1), 1, 1, LAYER.plain, edge); out.quad(at(-el, z, hi), at(el, z, hi), at(el, z, hi + 0.08), at(-el, z, hi + 0.08), N(1), 1, 1, LAYER.plain, edge);
+    out.quad(at(-L / 2, W / 2, eave), at(L / 2, W / 2, eave), at(L / 2, W / 2, ridge), at(-L / 2, W / 2, ridge), N(1), 1, 1, LAYER.plain, wall); for (const s of [-1, 1]) out.tri(at((s * L) / 2, -W / 2, eave), at((s * L) / 2, W / 2, eave), at((s * L) / 2, W / 2, ridge), N(0, s), [[0, 0], [1, 0], [1, 1]], LAYER.plain, wall); return;
+  }
+  const drop = (rise * o) / (W / 2), low = eave - drop + 0.1, el = L / 2 + (hip ? o : 0.35), ew = W / 2 + o, rl = hip ? Math.max(0.3, (L - W) / 2 + 0.3) : el, top = ridge + 0.1, slope = Math.hypot(top - low, ew);
   for (const s of [-1, 1]) {
-    const n = [(v[0] * s * rise) / slope, W / 2 / slope, (v[1] * s * rise) / slope];
-    out.quad(at(-el, s * ew, low), at(el, s * ew, low), at(rl, 0, ridge), at(-rl, 0, ridge), n, el, slope / 2, LAYER.tiles, color);
-    if (hip) {
-      const run = el - rl, sl = Math.hypot(rise, run);
-      out.tri(at(s * el, -ew, low), at(s * el, ew, low), at(s * rl, 0, ridge), [(u[0] * s * rise) / sl, run / sl, (u[1] * s * rise) / sl], [[0, 0], [ew, 0], [ew / 2, sl / 2]], LAYER.tiles, color);
-    } else out.tri(at((s * L) / 2, -W / 2, eave), at((s * L) / 2, W / 2, eave), at((s * L) / 2, 0, ridge - 0.05), [u[0] * s, 0, u[1] * s], [[0, 0], [1, 0], [0.5, 1]], LAYER.plain, wall);
-    out.quad(at(-el, s * ew, low - 0.02), at(el, s * ew, low - 0.02), at(el, (s * W) / 2, low - 0.02), at(-el, (s * W) / 2, low - 0.02), [0, -1, 0], 1, 1, LAYER.plain, '#8d7f70');
+    const n = [(v[0] * s * (top - low)) / slope, ew / slope, (v[1] * s * (top - low)) / slope], A = at(-el, s * ew, low), B = at(el, s * ew, low), C = at(rl, 0, top), D = at(-rl, 0, top), i = (el - rl) / 2, h = slope / 2;
+    out.tri(A, B, C, n, [[0, 0], [el, 0], [el - i, h]], layer, color); out.tri(A, C, D, n, [[0, 0], [el - i, h], [i, h]], layer, color);
+    if (hip) { const run = el - rl, sl = Math.hypot(top - low, run); out.tri(at(s * el, -ew, low), at(s * el, ew, low), at(s * rl, 0, top), [(u[0] * s * (top - low)) / sl, run / sl, (u[1] * s * (top - low)) / sl], [[0, 0], [ew, 0], [ew / 2, sl / 2]], layer, color); out.quad(at(s * el, -ew, low - 0.12), at(s * el, ew, low - 0.12), at(s * el, ew, low), at(s * el, -ew, low), N(0, s), 1, 1, LAYER.plain, edge); }
+    else { out.tri(at((s * L) / 2, -W / 2, eave), at((s * L) / 2, W / 2, eave), at((s * L) / 2, 0, ridge + 0.04), N(0, s), [[0, 0], [1, 0], [0.5, 1]], LAYER.plain, wall); for (const t of [-1, 1]) { out.quad(at(s * el, t * ew, low - 0.14), at(s * el, 0, top - 0.14), at(s * el, 0, top), at(s * el, t * ew, low), N(0, s), 1, 1, LAYER.plain, edge); if (fine.on) out.quad(at((s * L) / 2, t * ew, low - 0.14), at(s * el, t * ew, low - 0.14), at(s * el, 0, top - 0.14), at((s * L) / 2, 0, top - 0.14), [0, -1, 0], 1, 1, LAYER.plain, soffit); } }
+    out.quad(at(-el, s * ew, low - 0.14), at(el, s * ew, low - 0.14), at(el, s * ew, low + 0.02), at(-el, s * ew, low + 0.02), N(s), 1, 1, LAYER.plain, '#8d7565'); // gutter
+    out.quad(at(-el, s * ew, low - 0.14), at(el, s * ew, low - 0.14), at(el, (s * W) / 2, low - 0.14), at(-el, (s * W) / 2, low - 0.14), [0, -1, 0], 1, 1, LAYER.plain, soffit);
   }
-  if (L > 7 && W > 5) { // chimney
-    const p = at(L * 0.22, W * 0.14, 0), turn = Math.atan2(u[1], u[0]); out.box(p[0], ridge - rise * 0.5, p[2], 0.42, ridge + 0.75, 0.32, turn, '#c9b8a4'); out.box(p[0], ridge + 0.75, p[2], 0.52, ridge + 0.87, 0.42, turn, '#8f7a68');
-  }
+  const turn = Math.atan2(u[1], u[0]); if (fine.on && layer === LAYER.tiles && rl > 0.6) out.box(c[0], top - 0.05, c[1], rl, top + 0.07, 0.12, turn, `#${color.clone().multiplyScalar(0.8).getHexString()}`);
+  if (chimneys && L > 6 && W > 5) { const n = chimneys > 2 ? Math.max(1, Math.round(L / 9)) : chimneys; for (let i = 0; i < n; i++) { const a = n > 2 ? ((i + 0.5) / n - 0.5) * L * 0.92 : (i ? -0.24 : 0.2) * L, b = (r < 0.5 ? 1 : -1) * W * 0.1, p = at(a, b, 0), y = ridge - rise * 0.2; chimney(out, p[0], p[2], y - 0.7, ridge + 0.75, turn, chimneys > 2 || r < 0.45); } }
 }

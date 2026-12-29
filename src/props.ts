@@ -125,32 +125,6 @@ export function carGeometry(kind = 5) {
   const g = toCreasedNormals(b.geometry(), 0.7); g.computeBoundingSphere(); return g;
 }
 
-/** Leaf clusters on flat cards, lit as one round crown. Cheap enough for whole avenues. */
-export function leafyTree() {
-  const pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], n = 62;
-  for (let i = 0; i < n; i++) {
-    const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), a = i * 2.39996, k = i % 3 === 0 ? 0.55 : 0.86, c = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
-    const o = new THREE.Vector3(c.x * 0.36 * k, 0.62 + c.y * 0.27 * k, c.z * 0.36 * k), face = c.clone().add(new THREE.Vector3(Math.sin(i * 7.1), Math.sin(i * 3.7) * 0.6, Math.cos(i * 5.3)).multiplyScalar(0.7)).normalize();
-    const u = new THREE.Vector3(0, 1, 0).cross(face).normalize(), v = face.clone().cross(u), s = 0.2 + 0.045 * Math.sin(i * 9.1);
-    const q = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
-    for (const [p, t] of q) {
-      const w = o.clone().addScaledVector(u, p * s).addScaledVector(v, t * s * 0.8), m = w.clone().sub(new THREE.Vector3(0, 0.55, 0)); m.y *= 1.3; m.normalize();
-      const shade = (0.42 + 0.58 * Math.min(1, Math.max(0, (w.y - 0.3) / 0.55))) * (k < 0.6 ? 0.6 : 1);
-      pos.push(w.x, w.y, w.z); nor.push(m.x, m.y, m.z); col.push(shade, shade, shade); uv.push(0.1 + 0.45 * (p + 1), 0.1 + 0.45 * (t + 1));
-    }
-  }
-  const trunk = (x0: number, z0: number, y0: number, x1: number, z1: number, y1: number, r0: number, r1: number) => {
-    const N = r0 > 0.03 ? 10 : 5;
-    for (let i = 0; i < N; i++) {
-      const a = (i / N) * 6.2832, b = ((i + 1) / N) * 6.2832;
-      for (const [t, e] of [[a, 0], [b, 1], [b, 0], [a, 0], [a, 1], [b, 1]]) { const r = (e ? r1 : r0) * (e || y0 > 0 ? 1 : 1.25 + 0.2 * Math.sin(t * 5)); pos.push((e ? x1 : x0) + Math.cos(t) * r, e ? y1 : y0, (e ? z1 : z0) + Math.sin(t) * r); nor.push(Math.cos(t), 0, Math.sin(t)); col.push(1.05, 0.52, 1.0); uv.push(0.008 + 0.058 * (t === a ? i / N : (i + 1) / N), 0.02 + 0.96 * (e ? y1 : y0)); }
-    }
-  };
-  trunk(0, 0, 0, 0.01, 0, 0.45, 0.042, 0.026); trunk(0.01, 0, 0.36, 0.16, 0.06, 0.62, 0.02, 0.008); trunk(0, 0, 0.4, -0.14, 0.09, 0.66, 0.02, 0.008); trunk(0.01, 0, 0.42, 0.02, -0.15, 0.7, 0.02, 0.008);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  return g;
-}
 export function leafTexture() {
   const S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S;
   const g = cv.getContext('2d')!; let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;

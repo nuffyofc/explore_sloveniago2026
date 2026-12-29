@@ -14,15 +14,14 @@ vec4 m = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * 
 }
 
 export interface Fest { group: THREE.Group; update(on: boolean): void }
-/** Christmas at Eda: a lit tree by the sofa, strings of yellow and rainbow lights all along the balcony rail, small lamps in its floor. */
+/** Christmas at Eda: a lit tree by the sofa, strings of yellow lights all along the balcony rail, small lamps in its floor. */
 export function festive(S: Side, F: number, base: THREE.Matrix4, phone: boolean): Fest {
   const group = new THREE.Group(), on = { value: 1 }, pos: number[] = [], col: number[] = [], kind: number[] = [], C = new THREE.Color(), bulb = (p: number[], c: string | THREE.Color, k: number) => { C.set(c); pos.push(...p); col.push(C.r, C.g, C.b); kind.push(k); };
   // ---------- the balcony rail ----------
-  const E = EDA.edge, step = phone ? 2 : 1, wire: number[] = []; let run = 0; const cen = E.reduce((s, p) => [s[0] + p[0] / E.length, s[1] + p[1] / E.length], [0, 0]);
+  const E = EDA.edge, wire: number[] = [], cen = E.reduce((s, p) => [s[0] + p[0] / E.length, s[1] + p[1] / E.length], [0, 0]);
   E.forEach((p, i) => {
     const q = E[(i + 1) % E.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / L, ud = (q[1] - p[1]) / L; let nx = -ud, nd = ux; if ((cen[0] - p[0]) * nx + (cen[1] - p[1]) * nd < 0) { nx = -nx; nd = -nd; }
     const at = (t: number, y: number, o: number) => S.p(p[0] + ux * t + nx * o, F + y, p[1] + ud * t + nd * o);
-    for (let t = 0.08; t < L; t += 0.085 * step, run++) bulb(at(t, 1.035 + 0.012 * Math.sin(run * 1.7), 0.09 + 0.02 * Math.sin(run * 0.9)), new THREE.Color().setHSL((run * step * 0.0235) % 1, 1, 0.55), 1); // rainbow on the handrail
     const n = Math.max(1, Math.round(L / 1.5)); for (let k = 0; k < n; k++) for (let j = 0, m = phone ? 7 : 13; j < m; j++) { const f = j / m, t = ((k + f) * L) / n, y = 0.97 - 0.3 * Math.sin(f * Math.PI); bulb(at(t, y, 0.13), '#ffb23e', 0); const g = (j + 1) / m; wire.push(...at(t, y + 0.012, 0.13), ...at(((k + g) * L) / n, 0.982 - 0.3 * Math.sin(g * Math.PI), 0.13)); } // yellow strings in swags below it
   });
   const cable = new THREE.BufferGeometry(); cable.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)); group.add(new THREE.LineSegments(cable, new THREE.LineBasicMaterial({ color: '#1d2b20' })));

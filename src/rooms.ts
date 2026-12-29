@@ -23,15 +23,18 @@ const SPOTS: Record<string, Spot> = {
 };
 const glow = new THREE.Color(4, 3.8, 3.4) as unknown as string;
 
+/** A larger place inside a building that looks after itself: the ground floor of Eda and the storeys of its tower. */
+export interface Hall { enter(): number; leave(): { x: number; z: number }; move(dx: number, dz: number): void; readonly at: number[]; readonly turn: number | null; readonly swims?: boolean; offer(): { text: string; go: () => void } | null; update(dt: number): void }
 /** Pool hall, Perla lounge and room, Park restaurant and room. Each is built the first time somebody comes near. */
 export class Rooms {
   readonly group = new THREE.Group();
-  inside: string | null = null;
+  inside: string | null = null; readonly halls: Record<string, Hall> = {};
+  get hall(): Hall | null { return (this.inside && this.halls[this.inside]) || null; }
   private a = 0; private d = 0; private solid = new Map<string, Box[]>(); private built = new Map<string, THREE.Group>(); private sides = new Map<string, Side>();
-  private mat = propMaterial(0.55, 0, 0.42); private shiny = propMaterial(0.12, 0, 0.3); private cloth = propMaterial(0.95, 0, 0.42); private lit = new Map<string, THREE.Material>();
-  private glass = new THREE.MeshStandardMaterial({ color: '#d5e6e6', transparent: true, opacity: 0.12, roughness: 0.03, side: THREE.DoubleSide, depthWrite: false });
+  readonly mat = propMaterial(0.55, 0, 0.42); readonly shiny = propMaterial(0.12, 0, 0.3); readonly cloth = propMaterial(0.95, 0, 0.42); private lit = new Map<string, THREE.Material>();
+  readonly glass = new THREE.MeshStandardMaterial({ color: '#d5e6e6', transparent: true, opacity: 0.12, roughness: 0.03, side: THREE.DoubleSide, depthWrite: false });
   private sheer = new THREE.MeshStandardMaterial({ color: '#fbf8ef', transparent: true, opacity: 0.55, roughness: 1, side: THREE.DoubleSide, depthWrite: false, emissive: '#fff8ea', emissiveIntensity: 0.25 });
-  constructor(world: World) {
+  constructor(world: World, readonly phone = false) {
     for (const [id, s] of Object.entries(SPOTS)) { this.sides.set(id, new Side(new Builder(), ...s.line)); if (s.door) { const q = this.sides.get(id)!.p(s.door[0], 0, s.door[1]); (s as { out?: number[] }).out = [q[0], world.ground(q[0], q[2]), q[2]]; } }
     for (const m of [this.mat, this.shiny, this.cloth]) m.envMapIntensity = 0.55;
     this.make('bazen'); // its hall is also the real outside of the building
@@ -41,27 +44,30 @@ export class Rooms {
   // ---------- moving about ----------
   /** What can be done here: a door outside, or a link inside. */
   offer(x: number, z: number): { text: Key; go: string | null } | null {
+    if (this.hall) return null;
     if (this.inside) { const l = SPOTS[this.inside].links.find((q) => Math.hypot(q.a - this.a, q.d - this.d) < 2.6); return l ? { text: l.text, go: l.to } : null; }
     for (const id of ['bazen', 'perla', 'park']) { const o = this.out(id)!; if (Math.hypot(o[0] - x, o[2] - z) < 7) return { text: (`enter_${id}`) as Key, go: id }; } return null;
   }
   /** Goes through a door. Returns where to look. */
   enter(id: string) {
+    if (this.hall && this.halls[id] !== this.hall) this.hall.leave(); if (this.halls[id]) { this.inside = id; return this.halls[id].enter(); }
     const from = this.inside, s = SPOTS[id]; this.make(id); this.inside = id; [this.a, this.d] = s.start; const back = from && s.links.find((l) => l.to === from); if (back) { this.a = back.a; this.d = back.d; if (this.hit(this.a, this.d)) [this.a, this.d] = s.start; }
     const S = this.sides.get(id)!, m = S.p((s.a[0] + s.a[1]) / 2, 0, (s.d[0] + s.d[1]) / 2), u = S.p(1, 0), o = S.p(0, 0), n = S.p(0, 0, 1);
     if (s.hull) { gone.a.value.set(m[0], m[2], u[0] - o[0], u[2] - o[2]); gone.b.value.set((s.a[1] - s.a[0]) / 2, (s.d[1] - s.d[0]) / 2 + 2.4, s.hull[0], s.hull[1]); } else gone.b.value.set(0, 0, 0, 0);
     const t = s.start[2], ux = u[0] - o[0], uz = u[2] - o[2], nx = n[0] - o[0], nz = n[2] - o[2], inward = id === 'bazen' ? -1 : 1, fx = ux * Math.sin(t) + nx * Math.cos(t) * inward, fz = uz * Math.sin(t) + nz * Math.cos(t) * inward; return Math.atan2(fx, -fz);
   }
   /** Back to the street. Gives the spot and the view, or null when the visitor was not in a room. */
-  leave() { const id = this.inside; this.inside = null; gone.b.value.set(0, 0, 0, 0); if (!id) return null; const o = this.out(id) ?? this.out(id.split('-')[0])!; return { x: o[0], z: o[2] }; }
+  leave() { const h = this.hall; if (h) { this.inside = null; return h.leave(); } const id = this.inside; this.inside = null; gone.b.value.set(0, 0, 0, 0); if (!id) return null; const o = this.out(id) ?? this.out(id.split('-')[0])!; return { x: o[0], z: o[2] }; }
   private hit(a: number, d: number) { const s = SPOTS[this.inside!], r = 0.26; return a < s.a[0] + r || a > s.a[1] - r || d < s.d[0] + r || d > s.d[1] - r || this.solid.get(this.inside!)!.some(([a0, a1, d0, d1]) => a > a0 - r && a < a1 + r && d > d0 - r && d < d1 + r); }
   move(dx: number, dz: number) {
+    if (this.hall) { this.hall.move(dx, dz); return; }
     const S = this.sides.get(this.inside!)!, o = S.p(0, 0), u = S.p(1, 0), n = S.p(0, 0, 1), k = this.swims ? 0.55 : 1, da = (dx * (u[0] - o[0]) + dz * (u[2] - o[2])) * k, dd = (dx * (n[0] - o[0]) + dz * (n[2] - o[2])) * k;
     if (!this.hit(this.a + da, this.d)) this.a += da; if (!this.hit(this.a, this.d + dd)) this.d += dd;
   }
   /** In the water the eyes are just above the surface. */
-  get swims() { return this.inside === 'bazen' && this.a > 11.7 && this.a < 31.8 && this.d > -30 && this.d < -5; }
-  get at() { return this.sides.get(this.inside!)!.p(this.a, SPOTS[this.inside!].floor - (this.swims ? 1.42 : 0), this.d); }
-  update(eye: THREE.Vector3) { for (const [id, g] of this.built) if (id !== 'bazen') g.visible = this.inside === id; const near = Math.hypot(eye.x + 546, eye.z + 148) < 240; const hall = this.built.get('bazen')!; hall.children.forEach((c) => { if (c.userData.fine) c.visible = near; }); }
+  get swims(): boolean { if (this.hall) return !!this.hall.swims; return this.inside === 'bazen' && this.a > 11.7 && this.a < 31.8 && this.d > -30 && this.d < -5; }
+  get at() { if (this.hall) return this.hall.at; return this.sides.get(this.inside!)!.p(this.a, SPOTS[this.inside!].floor - (this.swims ? 1.42 : 0), this.d); }
+  update(eye: THREE.Vector3, dt = 0) { for (const h of new Set(Object.values(this.halls))) h.update(dt); for (const [id, g] of this.built) if (id !== 'bazen') g.visible = this.inside === id; const near = Math.hypot(eye.x + 546, eye.z + 148) < 240; const hall = this.built.get('bazen')!; hall.children.forEach((c) => { if (c.userData.fine) c.visible = near; }); }
 
   // ---------- building ----------
   private make(id: string) {
@@ -72,29 +78,29 @@ export class Rooms {
     for (const [q, m] of [[b, this.mat], [polish, this.shiny], [soft, this.cloth]] as const) if (q.pos.length) { const o = new THREE.Mesh(q.geometry(), m); o.receiveShadow = o.castShadow = id === 'bazen'; g.add(o); }
   }
   /** A flat picture on the floor, a wall or the ceiling. */
-  private sheet(k: Kit, corners: number[][], paint: (g: CanvasRenderingContext2D, w: number, h: number) => void, w = 512, h = 512, times: [number, number] = [1, 1], glowing = 0.16, rough = 0.95) {
+  sheet(k: Kit, corners: number[][], paint: (g: CanvasRenderingContext2D, w: number, h: number) => void, w = 512, h = 512, times: [number, number] = [1, 1], glowing = 0.16, rough = 0.95) {
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h; paint(cv.getContext('2d')!, w, h); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...times); t.anisotropy = 8;
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((i) => corners[i]), 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1], 2)); geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#ffffff', emissiveIntensity: glowing + 0.14, roughness: rough, envMapIntensity: 0.5, side: THREE.DoubleSide })); k.g.add(m); return m;
   }
   /** Many of the same piece: `at` lists place, turn and colour. */
-  private many(k: Kit, geo: THREE.BufferGeometry, at: [a: number, d: number, turn: number, colour: string][], y = 0, rough = 0.45) {
+  many(k: Kit, geo: THREE.BufferGeometry, at: [a: number, d: number, turn: number, colour: string][], y = 0, rough = 0.45) {
     const key = String(rough); if (!this.lit.has(key)) { const q = propMaterial(rough, 0, 0.42); q.side = THREE.DoubleSide; q.envMapIntensity = 0.55; this.lit.set(key, q); }
     const m = new THREE.InstancedMesh(geo, this.lit.get(key), at.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), base = -k.S.turn;
     at.forEach(([a, d, t, c], i) => { const p = k.S.p(a, k.F + y, d); m.setMatrixAt(i, M.compose(new THREE.Vector3(p[0], p[1], p[2]), q.setFromAxisAngle(up, base + t), one)); m.setColorAt(i, new THREE.Color(c)); }); k.g.add(m); m.frustumCulled = false; return m;
   }
-  private panes(k: Kit, list: [a0: number, d0: number, a1: number, d1: number, y0: number, y1: number][], m: THREE.Material = this.glass) {
+  panes(k: Kit, list: [a0: number, d0: number, a1: number, d1: number, y0: number, y1: number][], m: THREE.Material = this.glass) {
     const pos: number[] = []; for (const [a0, d0, a1, d1, y0, y1] of list) { const A = k.S.p(a0, k.F + y0, d0), B = k.S.p(a1, k.F + y0, d1), C = k.S.p(a1, k.F + y1, d1), D = k.S.p(a0, k.F + y1, d0); pos.push(...A, ...B, ...C, ...A, ...C, ...D); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const o = new THREE.Mesh(g, m); o.renderOrder = 2; k.g.add(o); return o;
   }
   /** Curtain in soft folds. */
-  private drape(k: Kit, a0: number, a1: number, d0: number, d1: number, y0: number, y1: number, c: string) {
+  drape(k: Kit, a0: number, a1: number, d0: number, d1: number, y0: number, y1: number, c: string) {
     const n = Math.max(6, Math.round(Math.hypot(a1 - a0, d1 - d0) / 0.055)), S = k.soft, C = new THREE.Color(), ox = d1 === d0 ? 0 : 1; for (let i = 0; i < n; i++) { const t = i / n, u = (i + 1) / n, w = 0.045, f = (v: number) => Math.sin(v * n * 1.05) * w, A = (v: number, y: number) => S.p(a0 + (a1 - a0) * v + ox * f(v), k.F + y, d0 + (d1 - d0) * v + (1 - ox) * f(v)), q = [A(t, y0), A(u, y0), A(u, y1), A(t, y1)], s = 0.72 + 0.3 * Math.sin((t + 0.5 / n) * n * 1.05 + 1), N = [0, 1, 2].map((j) => S.p(0, 0, 1)[j] - S.p(0, 0, 0)[j]), V = [0, 1, 2].map((j) => S.p(1, 0, 0)[j] - S.p(0, 0, 0)[j]); C.set(c).multiplyScalar(s); for (const e of [1, -1]) S.b.quad(q[0], q[1], q[2], q[3], (ox ? V : N).map((v) => v * e), 1, 1, LAYER.plain, C.clone()); }
   }
-  private palm(k: Kit, a: number, d: number, h = 2.3, pot = '#2a2a2b') {
+  palm(k: Kit, a: number, d: number, h = 2.3, pot = '#2a2a2b') {
     k.rod(a, d, 0, 0.5, 0.24, pot, 12, 0.29); k.solid.push([a - 0.25, a + 0.25, d - 0.25, d + 0.25]); const S = k.soft; for (let i = 0; i < 20; i++) { const t = i * 2.4, r = 0.5 + ((i * 37) % 10) / 13, top = h * (0.72 + ((i * 53) % 10) / 33); let P = [a, 0.5, d], w = 0.02; for (let j = 1; j <= 6; j++) { const v = j / 6, y = 0.5 + (top - 0.5) * Math.sin(v * 2.0) / Math.sin(1.7), Q = [a + Math.cos(t) * r * v * v * 1.3, y, d + Math.sin(t) * r * v * v * 1.3], e = 0.13 * Math.sin(Math.min(1, v * 1.15) * 3.0) + 0.008, nx = -Math.sin(t), nd = Math.cos(t), p = (R: number[], s: number, l: number) => S.p(R[0] + nx * s, k.F + R[1] - Math.abs(s) * 0.5 * l, R[2] + nd * s), c = ['#3f6b35', '#4f7d3e', '#33592d'][i % 3]; for (const s of [-1, 1]) for (const f of [1, -1]) S.b.quad(p(P, 0, 0), p(P, w * s, 1), p(Q, e * s, 1), p(Q, 0, 0), [0.1 * s, f, 0], 1, 1, LAYER.plain, c); P = Q; w = e; } }
   }
-  private bottles(k: Kit, a0: number, a1: number, y: number, d: number) { for (let a = a0, i = 0; a < a1; a += 0.105, i++) { const c = ['#2e4a2a', '#6b2a1f', '#b98a3a', '#d8d4c4', '#23404f'][(i * 7) % 5], h = 0.2 + ((i * 13) % 5) * 0.018; k.rod(a, d, y, y + h, 0.034, c, 6, 0.034, k.polish.b); k.rod(a, d, y + h, y + h + 0.09, 0.034, c, 6, 0.013, k.polish.b); } }
+  bottles(k: Kit, a0: number, a1: number, y: number, d: number) { for (let a = a0, i = 0; a < a1; a += 0.105, i++) { const c = ['#2e4a2a', '#6b2a1f', '#b98a3a', '#d8d4c4', '#23404f'][(i * 7) % 5], h = 0.2 + ((i * 13) % 5) * 0.018; k.rod(a, d, y, y + h, 0.034, c, 6, 0.034, k.polish.b); k.rod(a, d, y + h, y + h + 0.09, 0.034, c, 6, 0.013, k.polish.b); } }
 
   // ---------- the pool, after photos of the real hall ----------
   private pool(k: Kit) {
@@ -165,13 +171,13 @@ export class Rooms {
     box(a0 + 0.45, a0 + 1.35, 0, 2.08, back, back + 0.05, '#6b4226'); box(a0 + 1.24, a0 + 1.28, 1, 1.05, back + 0.05, back + 0.12, '#c9c5b6'); box(a1 - 1.9, a1 - 0.02, 0, 2.3, back, back + 0.6, '#7b4a2a', true); for (const a of [a1 - 1.27, a1 - 0.65]) box(a - 0.006, a + 0.006, 0.05, 2.25, back + 0.6, back + 0.61, '#3f2514');
     for (let a = a0 + 1.2; a < a1; a += 1.6) for (const d of [-2, -4.6]) { const p = S.p(a, 0, d); tube(b0(k), p[0], p[2], F + H - 0.02, F + H - 0.005, 0.06, glow, 10); }
   }
-  private bed(k: Kit, head: number, c: number, len: number, wide: number, spread: string, wood: string) {
+  bed(k: Kit, head: number, c: number, len: number, wide: number, spread: string, wood: string) {
     const { F, box, solid } = k, w = wide / 2; box(head - 0.08, head, 0.25, 1.08, c - w - 0.12, c + w + 0.12, wood); box(head - len, head - 0.08, 0.05, 0.3, c - w, c + w, wood, false); solid.push([head - len, head, c - w, c + w]); k.soft.box(head - len + 0.01, head - 0.08, F + 0.3, F + 0.56, c - w + 0.01, c + w - 0.01, '#f7f4ec', LAYER.plain, 1, true); k.soft.box(head - len - 0.02, head - 0.62, F + 0.12, F + 0.61, c - w - 0.03, c + w + 0.03, spread, LAYER.plain, 1, true);
     for (const e of [-0.45, 0.45]) this.pillow(k, head - 0.36, c + e, 0.58, '#fbf9f3');
   }
-  private pillow(k: Kit, a: number, d: number, y: number, c: string, stripes?: string) { const S = k.soft, n = 8; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const P = (u: number, v: number) => { const x = u / n - 0.5, z = v / n - 0.5, h = 0.2 * Math.pow(Math.max(0, (1 - (2 * x) ** 4) * (1 - (2 * z) ** 4)), 0.5); return S.p(a + x * 0.46 - h * 0.35, k.F + y + h + (x + 0.5) * 0.2, d + z * 0.72); }; S.b.quad(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), [-0.2, 1, 0], 1, 1, LAYER.plain, stripes && j % 2 ? stripes : c); } }
-  private lamp(k: Kit, a: number, d: number, y: number, h: number) { k.rod(a, d, y, y + 0.03, 0.09, '#5a3b24', 12); k.rod(a, d, y, y + h * 0.6, 0.02, '#5a3b24', 8); k.rod(a, d, y + h * 0.58, y + h, 0.1, glow, 14, 0.075); }
-  private flowers(k: Kit, a: number, d: number, y: number, C: string[]) { const S = k.soft; for (let i = 0; i < 16; i++) { const t = i * 2.4, r = 0.05 + (i % 4) * 0.035, h = 0.12 + ((i * 7) % 5) * 0.035, x = a + Math.cos(t) * r, z = d + Math.sin(t) * r; S.box(x - 0.005, x + 0.005, k.F + y, k.F + y + h, z - 0.005, z + 0.005, '#4f7a3c', LAYER.plain, 1, true); const p = S.p(x, 0, z); tube(S.b, p[0], p[2], k.F + y + h, k.F + y + h + 0.05, 0.012, C[i % C.length], 6, 0.045); } }
+  pillow(k: Kit, a: number, d: number, y: number, c: string, stripes?: string) { const S = k.soft, n = 8; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const P = (u: number, v: number) => { const x = u / n - 0.5, z = v / n - 0.5, h = 0.2 * Math.pow(Math.max(0, (1 - (2 * x) ** 4) * (1 - (2 * z) ** 4)), 0.5); return S.p(a + x * 0.46 - h * 0.35, k.F + y + h + (x + 0.5) * 0.2, d + z * 0.72); }; S.b.quad(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), [-0.2, 1, 0], 1, 1, LAYER.plain, stripes && j % 2 ? stripes : c); } }
+  lamp(k: Kit, a: number, d: number, y: number, h: number) { k.rod(a, d, y, y + 0.03, 0.09, '#5a3b24', 12); k.rod(a, d, y, y + h * 0.6, 0.02, '#5a3b24', 8); k.rod(a, d, y + h * 0.58, y + h, 0.1, glow, 14, 0.075); }
+  flowers(k: Kit, a: number, d: number, y: number, C: string[]) { const S = k.soft; for (let i = 0; i < 16; i++) { const t = i * 2.4, r = 0.05 + (i % 4) * 0.035, h = 0.12 + ((i * 7) % 5) * 0.035, x = a + Math.cos(t) * r, z = d + Math.sin(t) * r; S.box(x - 0.005, x + 0.005, k.F + y, k.F + y + h, z - 0.005, z + 0.005, '#4f7a3c', LAYER.plain, 1, true); const p = S.p(x, 0, z); tube(S.b, p[0], p[2], k.F + y + h, k.F + y + h + 0.05, 0.012, C[i % C.length], 6, 0.045); } }
 
   // ---------- Park: a room ----------
   private parkRoom(k: Kit) {
@@ -214,24 +220,24 @@ export class Rooms {
     box(a0, a0 + 0.06, 0, 2.2, back + 1.6, back + 3.3, '#6b3d22'); box(a0, a0 + 0.06, 0, 2.2, win - 4.4, win - 3.2, '#8d9598'); rod(a0 + 0.02, back + 2.45, 1, 1.05, 0.02, '#c9a24c');
   }
 }
-type Kit = { S: Side; F: number; box: (a0: number, a1: number, y0: number, y1: number, d0: number, d1: number, c: string, stop?: boolean, side?: Side) => void; rod: (a: number, d: number, y0: number, y1: number, r: number, c: string, sides?: number, top?: number, q?: Builder) => void; solid: Box[]; polish: Side; soft: Side; g: THREE.Group; s: Spot };
+export type Kit = { S: Side; F: number; box: (a0: number, a1: number, y0: number, y1: number, d0: number, d1: number, c: string, stop?: boolean, side?: Side) => void; rod: (a: number, d: number, y0: number, y1: number, r: number, c: string, sides?: number, top?: number, q?: Builder) => void; solid: Box[]; polish: Side; soft: Side; g: THREE.Group; s: { a: [number, number]; d: [number, number] } };
 const b0 = (k: Kit) => k.S.b;
 
 // ---------- pieces of furniture, facing -z ----------
 const tint = (g: THREE.BufferGeometry, c: string) => { const q = g.index ? g.toNonIndexed() : g, C = new THREE.Color(c), n = q.getAttribute('position').count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([C.r, C.g, C.b], i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); return q; };
 const V = (x: number, y: number) => new THREE.Vector2(x, y), join = (...g: THREE.BufferGeometry[]) => mergeGeometries(g)!, cyl = (r0: number, r1: number, h: number, y: number, c: string, n = 16) => tint(new THREE.CylinderGeometry(r0, r1, h, n).translate(0, y + h / 2, 0), c), slab = (w: number, h: number, l: number, x: number, y: number, z: number, c: string) => tint(new THREE.BoxGeometry(w, h, l).translate(x, y, z), c);
 /** Swivel armchair like a halved egg on a steel foot. */
-const shell = () => { const g = new THREE.LatheGeometry([V(0.02, 0.36), V(0.2, 0.35), V(0.3, 0.42), V(0.345, 0.55), V(0.36, 0.7), V(0.345, 0.82)], 22, -2.1, 4.2), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const f = (p.getZ(i) / 0.36 + 1) / 2, y = p.getY(i); if (y > 0.45) p.setY(i, 0.45 + (y - 0.45) * (0.35 + 0.8 * f)); } g.computeVertexNormals(); return join(tint(g, '#ffffff'), cyl(0.27, 0.25, 0.09, 0.38, '#f2f2f2', 20), cyl(0.035, 0.035, 0.34, 0.03, '#b9bfc1', 10), cyl(0.05, 0.27, 0.035, 0, '#c4c9ca', 22)); };
-const roundTable = () => join(cyl(0.45, 0.45, 0.03, 0.68, '#a06a38', 30), cyl(0.455, 0.455, 0.028, 0.652, '#d4d8d9', 30), cyl(0.04, 0.04, 0.65, 0, '#c4c9ca', 12), cyl(0.06, 0.28, 0.03, 0, '#c4c9ca', 24), cyl(0.045, 0.045, 0.07, 0.71, '#e8b63a', 12));
+export const shell = () => { const g = new THREE.LatheGeometry([V(0.02, 0.36), V(0.2, 0.35), V(0.3, 0.42), V(0.345, 0.55), V(0.36, 0.7), V(0.345, 0.82)], 22, -2.1, 4.2), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const f = (p.getZ(i) / 0.36 + 1) / 2, y = p.getY(i); if (y > 0.45) p.setY(i, 0.45 + (y - 0.45) * (0.35 + 0.8 * f)); } g.computeVertexNormals(); return join(tint(g, '#ffffff'), cyl(0.27, 0.25, 0.09, 0.38, '#f2f2f2', 20), cyl(0.035, 0.035, 0.34, 0.03, '#b9bfc1', 10), cyl(0.05, 0.27, 0.035, 0, '#c4c9ca', 22)); };
+export const roundTable = () => join(cyl(0.45, 0.45, 0.03, 0.68, '#a06a38', 30), cyl(0.455, 0.455, 0.028, 0.652, '#d4d8d9', 30), cyl(0.04, 0.04, 0.65, 0, '#c4c9ca', 12), cyl(0.06, 0.28, 0.03, 0, '#c4c9ca', 24), cyl(0.045, 0.045, 0.07, 0.71, '#e8b63a', 12));
 /** Upholstered tub chair. */
-const tub = () => join(tint(new THREE.LatheGeometry([V(0.3, 0.06), V(0.38, 0.07), V(0.4, 0.68), V(0.37, 0.73), V(0.31, 0.7), V(0.29, 0.38)], 20, -2.2, 4.4), '#ffffff'), cyl(0.3, 0.32, 0.36, 0.07, '#efefef', 20), slab(0.5, 0.07, 0.3, 0, 0.4, -0.2, '#f4f4f4'));
-const armchair = () => join(slab(0.5, 0.09, 0.48, 0, 0.46, 0, '#ffffff'), slab(0.44, 0.46, 0.05, 0, 0.8, 0.24, '#ffffff'), slab(0.52, 0.06, 0.055, 0, 1.05, 0.245, '#6b3520'), ...[-0.25, 0.25].flatMap((x) => [slab(0.045, 1.05, 0.05, x, 0.53, 0.245, '#6b3520'), slab(0.045, 0.66, 0.045, x, 0.33, -0.21, '#6b3520'), slab(0.055, 0.035, 0.5, x, 0.68, 0.01, '#6b3520')]));
+export const tub = () => join(tint(new THREE.LatheGeometry([V(0.3, 0.06), V(0.38, 0.07), V(0.4, 0.68), V(0.37, 0.73), V(0.31, 0.7), V(0.29, 0.38)], 20, -2.2, 4.4), '#ffffff'), cyl(0.3, 0.32, 0.36, 0.07, '#efefef', 20), slab(0.5, 0.07, 0.3, 0, 0.4, -0.2, '#f4f4f4'));
+export const armchair = () => join(slab(0.5, 0.09, 0.48, 0, 0.46, 0, '#ffffff'), slab(0.44, 0.46, 0.05, 0, 0.8, 0.24, '#ffffff'), slab(0.52, 0.06, 0.055, 0, 1.05, 0.245, '#6b3520'), ...[-0.25, 0.25].flatMap((x) => [slab(0.045, 1.05, 0.05, x, 0.53, 0.245, '#6b3520'), slab(0.045, 0.66, 0.045, x, 0.33, -0.21, '#6b3520'), slab(0.055, 0.035, 0.5, x, 0.68, 0.01, '#6b3520')]));
 /** Table with a cloth to the ground, plates, folded napkins, glasses. */
 const laid = () => { const g = new THREE.CylinderGeometry(0.6, 0.72, 0.5, 28, 1, true).translate(0, 0.49, 0), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), s = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), k = 0.8 / s, low = p.getY(i) < 0.4 ? 1 + 0.05 * Math.sin(a * 14) : 1; p.setX(i, p.getX(i) * k * low); p.setZ(i, p.getZ(i) * k * low); } g.computeVertexNormals(); return join(tint(g, '#f6f1e4'), slab(0.98, 0.02, 0.98, 0, 0.745, 0, '#faf6ec'), slab(0.09, 0.5, 0.09, 0, 0.25, 0, '#6b3520'), ...[0, 1, 2, 3].flatMap((i) => { const a = (i * Math.PI) / 2, x = Math.cos(a) * 0.32, z = Math.sin(a) * 0.32, gx = x * 0.6 - z * 0.55, gz = z * 0.6 + x * 0.55; return [cyl(0.125, 0.1, 0.012, 0.755, '#ffffff', 20).translate(x, 0, z), cyl(0.0, 0.045, 0.14, 0.767, '#fffdf6', 4).translate(x, 0, z), cyl(0.032, 0.018, 0.08, 0.82, '#dfe9ea', 10).translate(gx, 0, gz), cyl(0.004, 0.004, 0.065, 0.757, '#dfe9ea', 5).translate(gx, 0, gz)]; }), cyl(0.03, 0.04, 0.1, 0.755, '#e8f0ef', 10), cyl(0.05, 0.015, 0.12, 0.85, '#5b8a4a', 8), cyl(0.05, 0.03, 0.03, 0.96, '#d9b64c', 8)); };
 
 // ---------- painted surfaces ----------
-const speckle = (g: CanvasRenderingContext2D, w: number, h: number, k: number) => { for (let i = 0; i < 5200; i++) { const v = (i * 7919) % 97; g.fillStyle = `rgba(${v > 48 ? '255,245,230' : '0,0,0'},${k * (v / 97)})`; g.fillRect((i * 131.7) % w, (i * 71.3) % h, 2, 2); } };
-const planks = (C: string[]) => (g: CanvasRenderingContext2D, w: number, h: number) => { const n = 16; for (let r = 0; r < n; r++) for (let c = -1; c < 2; c++) { const y = (r * h) / n, x = c * w + ((r * 197) % w); g.fillStyle = C[(r * 5 + c + 1) % C.length]; g.fillRect(x, y, w, h / n); g.strokeStyle = 'rgba(30,15,5,.13)'; g.lineWidth = 1; for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(x, y + 4 + i * 6 + Math.sin(r + i) * 2); g.bezierCurveTo(x + w * 0.3, y + 2 + i * 6, x + w * 0.6, y + 8 + i * 6, x + w, y + 4 + i * 6); g.stroke(); } g.strokeStyle = 'rgba(20,10,4,.6)'; g.strokeRect(x, y, w, h / n); } };
+export const speckle = (g: CanvasRenderingContext2D, w: number, h: number, k: number) => { for (let i = 0; i < 5200; i++) { const v = (i * 7919) % 97; g.fillStyle = `rgba(${v > 48 ? '255,245,230' : '0,0,0'},${k * (v / 97)})`; g.fillRect((i * 131.7) % w, (i * 71.3) % h, 2, 2); } };
+export const planks = (C: string[]) => (g: CanvasRenderingContext2D, w: number, h: number) => { const n = 16; for (let r = 0; r < n; r++) for (let c = -1; c < 2; c++) { const y = (r * h) / n, x = c * w + ((r * 197) % w); g.fillStyle = C[(r * 5 + c + 1) % C.length]; g.fillRect(x, y, w, h / n); g.strokeStyle = 'rgba(30,15,5,.13)'; g.lineWidth = 1; for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(x, y + 4 + i * 6 + Math.sin(r + i) * 2); g.bezierCurveTo(x + w * 0.3, y + 2 + i * 6, x + w * 0.6, y + 8 + i * 6, x + w, y + 4 + i * 6); g.stroke(); } g.strokeStyle = 'rgba(20,10,4,.6)'; g.strokeRect(x, y, w, h / n); } };
 const swirls = (g: CanvasRenderingContext2D, w: number, h: number) => { g.fillStyle = '#c08a35'; g.fillRect(0, 0, w, h); speckle(g, w, h, 0.09); g.lineCap = 'round'; for (let i = 0; i < 46; i++) { const x = (i * 397) % w, y = (i * 233) % h, r = 34 + (i % 5) * 13, a = i * 1.7; for (const ox of [0, -w, w]) for (const oy of [0, -h, h]) { g.strokeStyle = ['#8d2a16', '#e6c06a', '#6b2212'][i % 3]; g.lineWidth = 5 + (i % 3) * 2; g.beginPath(); for (let t = 0; t < 34; t++) { const q = a + t * 0.17, s = r * (1 - t / 44); g.lineTo(x + ox + Math.cos(q) * s, y + oy + Math.sin(q) * s); } g.stroke(); g.fillStyle = '#8d2a16'; for (const t of [0.3, 1.2]) { g.beginPath(); g.ellipse(x + ox + Math.cos(a + t) * (r + 13), y + oy + Math.sin(a + t) * (r + 13), 15, 6, a + t + 0.8, 0, 7); g.fill(); } } } };
 /** Black and white hall of slot machines in perspective. */
 const mural = (g: CanvasRenderingContext2D, w: number, h: number) => { const vx = w * 0.78, vy = h * 0.46, G = (v: number) => `rgb(${v},${v},${v + 3})`, bg = g.createLinearGradient(0, 0, w, 0); bg.addColorStop(0, G(66)); bg.addColorStop(0.75, G(150)); bg.addColorStop(1, G(96)); g.fillStyle = bg; g.fillRect(0, 0, w, h); const P = (u: number, y: number) => [vx + (u - vx) , y] as const; void P; g.fillStyle = G(44); g.beginPath(); g.moveTo(0, h); g.lineTo(vx, vy + 34); g.lineTo(w, h * 0.8); g.lineTo(w, h); g.fill(); for (let i = 0; i < 9; i++) { g.strokeStyle = G(170 - i * 6); g.lineWidth = 7 - i * 0.6; g.beginPath(); g.moveTo(0, h * (0.02 + i * 0.02)); g.lineTo(vx, vy - 60 + i * 3); g.stroke(); } for (let i = 9; i >= 0; i--) { const s = 1 / (1 + i * 0.42), x = vx - (vx + 70) * s, W = 170 * s, H = h * 0.86 * s, y = vy + h * 0.5 * s - H; g.fillStyle = G(26 + i * 6); g.fillRect(x, y, W, H); g.fillStyle = G(185 - i * 7); g.fillRect(x + W * 0.1, y + H * 0.05, W * 0.8, H * 0.13); g.fillStyle = G(92); g.fillRect(x + W * 0.1, y + H * 0.22, W * 0.8, H * 0.3); for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) { g.fillStyle = G(215 - ((r * 3 + q * 5 + i) % 5) * 26); g.beginPath(); g.arc(x + W * (0.24 + r * 0.26), y + H * (0.28 + q * 0.09), W * 0.085, 0, 7); g.fill(); } g.fillStyle = G(140); g.fillRect(x + W * 0.02, y + H * 0.56, W * 0.96, H * 0.05); for (let q = 0; q < 5; q++) { g.fillStyle = G(230); g.beginPath(); g.arc(x + W * (0.16 + q * 0.17), y + H * 0.585, W * 0.04, 0, 7); g.fill(); } g.fillStyle = G(60); g.beginPath(); g.ellipse(x + W * 1.05, y + H * 0.82, W * 0.32, W * 0.09, 0, 0, 7); g.fill(); g.fillRect(x + W * 1.0, y + H * 0.82, W * 0.1, H * 0.2); } for (const [x, r] of [[w * 0.3, 0.9], [w * 0.55, 0.6]]) { const q = g.createLinearGradient(x, 0, x + 60 * r, 0); q.addColorStop(0, G(70)); q.addColorStop(0.4, G(225)); q.addColorStop(1, G(50)); g.fillStyle = q; g.fillRect(x, h * 0.08, 60 * r, h * (0.5 + r * 0.35)); } };

@@ -12,7 +12,37 @@
 | **Transalpina, one square in two countries** | **Day turns to night** |
 | ![Transalpina](docs/gifs/transalpina.gif) | ![Day to night](docs/gifs/day-to-night.gif) |
 
-## What's new (December 2026)
+## What's new (29 December 2026)
+![The mall on the ground floor of Eda center](docs/mall.jpg)
+
+| The pool on floor 13 of Eda | The mall seen from the gallery |
+|---|---|
+| ![Pool with a slide and a waterfall](docs/spa.jpg) | ![Mall gallery](docs/mall-gallery.jpg) |
+| **An apartment on floor 12** | **The office on floor 11** |
+| ![Apartment on floor 12](docs/flat.jpg) | ![Office](docs/office.jpg) |
+| **Bevkov trg, the passage by Fabrika** | **Trees and a planted roundabout** |
+| ![Bevkov trg by Fabrika](docs/fabrika.jpg) | ![Trees and roundabout](docs/trees.jpg) |
+
+**New**
+- **Eda center, from the street to the top.** Ride the elevator, with moving doors, a floor display and a view over the square:
+  - **Street and first floor:** a mall with six stores, a restaurant, a bar and a dance floor. You shop with play money.
+  - **Floor 11:** an office.
+  - **Floor 12:** four apartments.
+  - **Floor 13:** a big pool with a slide and a waterfall, a warm pool, a baby pool, jacuzzis, a sauna and showers.
+  - **Floor 14:** your home, now with a piano, a wine wall and a dressing room.
+- **Streets** redrawn: sidewalks, crossings, lane markings, bicycle lanes and planted roundabouts.
+- **Buildings**: thousands more outlines, better heights and roofs, and colours for several hundred houses taken from what street photos show.
+- **Trees, lawns and meadows**: almost half a million trees, hedges and shrubs, of many species.
+- **Fireworks** over the castles after dark, heard later the further away you are.
+- **People** in the mall, the restaurant and the office.
+
+**Fixed**
+- Trees no longer look white against the sun.
+- A house that stood in the middle of the passage by Fabrika is gone.
+- The fireplace at home and the whole pool floor are silent.
+- The balcony has only warm yellow lights.
+
+## Earlier in December 2026
 ![Bevkov trg with the ice rink and the big tree at night](docs/gifs/bevkov-trg.gif)
 
 | Piazza della Vittoria, Gorizia | Galleria Bombi, the tunnel under the castle hill |
@@ -21,7 +51,7 @@
 | **The train between Nova Gorica and Šempeter** | **Inside the train** |
 | ![Train](docs/gifs/train.gif) | ![Train interior](docs/train-inside.jpg) |
 | **By bicycle** | **At home in Eda center** |
-| ![Bicycle](docs/gifs/bicycle.gif) | ![Apartment](docs/gifs/apartment.gif) |
+| ![Bicycle](docs/gifs/bicycle.gif) | ![Piano at home](docs/eda-piano.jpg) |
 | **The apartment at night** | **Lights on the balcony** |
 | ![Apartment at night](docs/eda-night.jpg) | ![Balcony](docs/eda-balcony.jpg) |
 
@@ -74,7 +104,7 @@ Walk through Nova Gorica in 3D, or let a taxi drive you to the sights. It runs i
 
 ## What you can do
 - **Walk** the real streets of Nova Gorica, Gorizia, Šempeter, Vrtojba, Solkan and Kromberk.
-- **Go inside:** swim in the pool by the stadium, sit in the Perla lounge, see a room in Perla and in Park, and ride the lift to the top floor of Eda center. The whole floor is one home and office, with glass on every side and a balcony you can walk all the way round.
+- **Go inside:** swim in the pool by the stadium, sit in the Perla lounge, see a room in Perla and in Park, and take the elevator in Eda center to the mall, the office, the apartments, the pool and your home. The top floor is one home and office, with glass on every side and a balcony you can walk all the way round.
 - **Fly** with the free camera and land where you like.
 - **Take a taxi from any point A to any point B.** Tap any road, junction, bus stop or place on the road map, or search for a street. You see the route, distance and time, and the taxi drives it by itself, filmed by moving cameras or from one of three other views.
 - **Ride a bicycle** or **take the train**, and drive either of them yourself.
@@ -102,10 +132,10 @@ Walk through Nova Gorica in 3D, or let a taxi drive you to the sights. It runs i
 Link straight to a place by adding its id, for example [`?place=solkanski-most`](https://nuffyofc.github.io/explore_sloveniago2026/?place=solkanski-most). The ids are in [`public/data/places.json`](public/data/places.json).
 
 ## What is real and what is not
-- **Real:** streets, building footprints and heights, terrain, tree positions, and ground and roof colours.
+- **Real:** streets, building footprints, terrain, most tree positions, and ground and roof colours. Most building heights are measured; about 1,200 houses in Gorizia have an estimated height.
 - **Modelled by hand from reference photos:** the town hall, theatre, library, Bevkov trg, Kulturni dom, Eda center, Perla, the station, Kostanjevica, Solkan church, Vila Rafut, the Solkan bridge, Gorizia castle, Park and the pool. They are close likenesses, not surveyed copies.
 - **Recreated from photos:** the pool, hotel rooms, lounge and restaurant. The look is right; exact layouts, floors and doors are approximate.
-- **Made up:** the full-floor home in Eda. The tower and the view are real, the floor plan and furniture are not.
+- **Made up:** everything inside Eda: the mall and its stores, the office, the apartments, the pool and the home at the top. The tower and the view are real. Money in the game is play money.
 - **Shops** stand where OpenStreetMap has them. Shops deep inside a mall are left out. What you see through the glass is a typical room for that trade, not the real interior.
 - **The ice rink** stands where the town puts one in December. The 20 metre tree and the huts are made up, and they stay all year.
 - **TV, radio and websites** in the apartment come from other services such as Famelack, Radio Garden and YouTube. Some sites do not allow being shown inside a page, and Google search may ask you to prove you are not a robot. The Bing button is there for that.
@@ -127,4 +157,4 @@ npm run dev
 The scripts in [`pipeline/`](pipeline) made the city data. You only need them to rebuild it. The design is described in [`PLAN.md`](PLAN.md).
 
 ## Data
-© OpenStreetMap contributors (ODbL) · GURS / ARSO laser scan and aerial photos (CC BY 4.0) · Geoportale Nazionale orthophoto (Italy) · Mapzen Terrain Tiles · timetables from [Brezavta](https://brezavta.si) · weather from [Open-Meteo](https://open-meteo.com). Built with [three.js](https://threejs.org), [postprocessing](https://github.com/pmndrs/postprocessing) and [N8AO](https://github.com/N8python/n8ao).
+© OpenStreetMap contributors (ODbL) · GURS / ARSO laser scan and aerial photos (CC BY 4.0) · Geoportale Nazionale orthophoto (Italy) · street photos looked at for colours and trees: [Panoramax](https://panoramax.fr) contributors (CC BY-SA 4.0), none of them are shown in the game · Mapzen Terrain Tiles · timetables from [Brezavta](https://brezavta.si) · weather from [Open-Meteo](https://open-meteo.com). Built with [three.js](https://threejs.org), [postprocessing](https://github.com/pmndrs/postprocessing) and [N8AO](https://github.com/N8python/n8ao).

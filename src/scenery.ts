@@ -6,17 +6,19 @@ import { dress } from './cities';
 import { Builder, LAYER } from './facades';
 import { Landmarks } from './landmarks';
 import { env } from './sky';
-import { bakeLamps, grey, groundMaterial, leafMaterial, propMaterial, wallMaterial } from './materials';
+import { groundMaterial } from './ground';
+import { bakeLamps, grey, propMaterial, wallMaterial } from './materials';
 import { Painter } from './paint';
+import { Streets } from './streets';
 import { Trees } from './trees';
-import { leafTexture, leafyTree, Props } from './props';
+import { Props } from './props';
 import { Shops } from './shops';
 import { Horizon } from './horizon';
 import { fine } from './habsburg';
 import { Tunnel } from './tunnel';
 import type { World } from './world';
 
-export interface Quality { phone: boolean; view: number; near: number; hiTex: number; loTex: number; trees: number[]; treeMax: number[]; shadows: boolean; rich: boolean }
+export interface Quality { phone: boolean; view: number; near: number; hiTex: number; loTex: number; shadows: boolean; rich: boolean }
 interface Square { i: number; j: number; ground: THREE.Mesh; buildings?: THREE.Mesh; cars?: THREE.Group | null; still?: THREE.Mesh | null; tex: number; busy: boolean; detail: number; lawn?: Uint8ClampedArray }
 
 /** Loads and drops 256 m squares of the city around the visitor. */
@@ -24,16 +26,14 @@ export class Scenery {
   readonly group = new THREE.Group();
   private squares = new Map<number, Square>();
   private painter: Painter;
+  private streets: Streets;
   private wallMat: THREE.Material;
-  private crownMat = leafMaterial(null);
-  private leafMat = leafMaterial(leafTexture());
   private carMat = propMaterial(0.28, 0.25);
   private propMat = propMaterial(0.7);
   private props: Props;
   private blankPhoto = grey('#7d8a63');
   private blankMask = grey('#000');
   private byBuilding: number[][] = [];
-  private treeAt: number[] = [];
   private marks: Landmarks;
   readonly trees: Trees;
   private horizon: Horizon;
@@ -42,7 +42,7 @@ export class Scenery {
   ready = false;
 
   constructor(private city: City, private world: World, private q: Quality, private anisotropy: number) {
-    fine.on = q.rich; dress(city); this.painter = new Painter(city);
+    fine.on = q.rich; dress(city); this.painter = new Painter(city); this.streets = new Streets(city, world, q.phone); this.group.add(this.streets.group);
     this.wallMat = wallMaterial(anisotropy, q.rich);
     this.props = new Props(city, world); this.blankPhoto.colorSpace = THREE.SRGBColorSpace;
     bakeLamps(city, (x, z) => world.ground(x, z));
@@ -52,20 +52,16 @@ export class Scenery {
       const i = Math.floor((b.p[0] / 10 - city.x0) / city.chunk), j = Math.floor((b.p[1] / 10 - city.z0) / city.chunk);
       if (i >= 0 && j >= 0 && i < city.nx && j < city.nz) this.byBuilding[j * city.nx + i].push(k);
     });
-    // trees.bin is sorted by square
-    const t = city.trees; let p = 0;
-    for (let s = 0; s < n; s++) { this.treeAt.push(p); while (p < t.length / 3 && Math.floor(t[p * 3 + 1] / 5 / city.chunk) * city.nx + Math.floor(t[p * 3] / 5 / city.chunk) === s) p++; }
-    this.treeAt.push(p);
     this.marks = new Landmarks(city, world, this.wallMat, q.shadows, q.phone ? 2500 : 7000, env.night);
     this.group.add(this.fixed(), this.marks.group);
-    this.trees = new Trees(city, world, this.treeAt, [leafyTree(), treeGeometry(4), treeGeometry(1)], [this.leafMat, this.crownMat, this.crownMat], q.trees, q.treeMax, q.shadows);
+    this.trees = new Trees(city, world, q.phone, q.shadows, anisotropy);
     this.horizon = new Horizon(city, q.phone, this.marks.skip); this.shops = new Shops(city, world, this.marks.skip, q.phone); this.tunnel = new Tunnel(world, this.wallMat, q.phone); this.group.add(this.trees.group, this.horizon.group, this.shops.group, this.tunnel.group);
   }
 
   /** Call every frame. Does at most one heavy job per call. */
   update(x: number, z: number, yaw: number, half: number) {
     this.trees.update(x, z, yaw, half, this.q.view * 0.85);
-    this.marks.update(x, z, env.time.value);
+    this.marks.update(x, z, env.time.value); this.streets.update(x, z, (k) => this.squares.get(k)?.ground);
     const c = this.city, R = this.q.view, want: [number, number, number, number][] = [], fx = Math.sin(yaw), fz = -Math.cos(yaw);
     for (let i = 0; i < c.nx; i++) for (let j = 0; j < c.nz; j++) {
       const x0 = c.x0 + i * c.chunk, z0 = c.z0 + j * c.chunk, dx = Math.max(x0 - x, 0, x - x0 - c.chunk), dz = Math.max(z0 - z, 0, z - z0 - c.chunk), d = Math.hypot(dx, dz);
@@ -100,9 +96,9 @@ export class Scenery {
   painted = 0;
   /** Colour of the lawn at a spot, or null where no grass grows. */
   readonly lawn = (x: number, z: number): [number, number, number] | null => {
-    const c = this.city, i = Math.floor((x - c.x0) / c.chunk), j = Math.floor((z - c.z0) / c.chunk), l = this.squares.get(j * c.nx + i)?.lawn; if (!l) return null;
+    const c = this.city, i = Math.floor((x - c.x0) / c.chunk), j = Math.floor((z - c.z0) / c.chunk), l = this.squares.get(j * c.nx + i)?.lawn; if (!l || this.world.sunk(x, z, 0.3)) return null;
     const o = (Math.floor(z - c.z0 - j * c.chunk) * 256 + Math.floor(x - c.x0 - i * c.chunk)) * 4; if (!l[o + 3]) return null; const f = (v: number) => (v / 255) ** 2.2;
-    const r = f(l[o]) * 0.86, g = f(l[o + 1]) * 0.95, b = f(l[o + 2]) * 0.72 * 0.6, k = Math.max(1.05, 0.085 / (g + 0.001)); return [r * k, g * k, b * k];
+    const r = f(l[o]) * 0.66, g = f(l[o + 1]) * 0.77, b = f(l[o + 2]) * 0.72 * 0.47, k = Math.max(1.05, 0.085 / (g + 0.001)); return [r * k, g * k, b * k];
   };
   private async repaint(s: Square, size: number) {
     if (this.painting > 1) return;
@@ -192,7 +188,7 @@ export class Scenery {
     }
     this.solkanBridge(b);
     for (const l of c.walls) for (let i = 2; i < l.p.length; i += 2) {
-      const ax = l.p[i - 2] / 10, az = l.p[i - 1] / 10, bx = l.p[i] / 10, bz = l.p[i + 1] / 10, L = Math.hypot(bx - ax, bz - az); if (L < 0.2 || [[BORE.ax, BORE.az], [BORE.bx, BORE.bz]].some(([x, z]) => Math.hypot((ax + bx) / 2 - x, (az + bz) / 2 - z) < 9)) continue;
+      const ax = l.p[i - 2] / 10, az = l.p[i - 1] / 10, bx = l.p[i] / 10, bz = l.p[i + 1] / 10, L = Math.hypot(bx - ax, bz - az); if (L < 0.2 || w.crosses(ax, az, bx, bz) || [[BORE.ax, BORE.az], [BORE.bx, BORE.bz]].some(([x, z]) => Math.hypot((ax + bx) / 2 - x, (az + bz) / 2 - z) < 9)) continue;
       const x = (ax + bx) / 2, z = (az + bz) / 2, y = Math.min(w.ground(ax, az), w.ground(bx, bz)); b.box(x, y - 0.4, z, L / 2, Math.max(w.ground(ax, az), w.ground(bx, bz)) + l.h, 0.15, Math.atan2(bz - az, bx - ax), '#cfc8bb');
     }
     for (const l of c.border) for (let i = 2; i < l.length; i += 2) { // the border, as dashes on the ground
@@ -247,24 +243,4 @@ export class Scenery {
       else for (const f of [-1, 1]) b.quad([p.x - nx * hw, Math.min(a, e), p.z - nz * hw], [p.x + nx * hw, Math.min(a, e), p.z + nz * hw], [p.x + nx * hw, Math.max(a, e), p.z + nz * hw], [p.x - nx * hw, Math.max(a, e), p.z - nz * hw], [ux * f, 0, uz * f], 1, 6, LAYER.plain, stone);
     }
   }
-}
-
-/** A crown of round lumps on a trunk. Far trees get a single one. */
-function treeGeometry(lumps: number) {
-  const pos: number[] = [], nor: number[] = [], col: number[] = [];
-  // four overlapping lumps, shaded as one round crown
-  for (const [cx, cy, cz, r, ry] of [[0, 0.76, 0, 0.36, 0.24], [0.2, 0.55, 0.08, 0.34, 0.23], [-0.18, 0.52, 0.14, 0.34, 0.22], [-0.02, 0.5, -0.2, 0.36, 0.24]].slice(0, lumps).map((l) => (lumps === 1 ? [0, 0.6, 0, 0.48, 0.42] : l))) {
-    const p = new THREE.IcosahedronGeometry(1, 0).getAttribute('position');
-    for (let i = 0; i < p.count; i++) {
-      const x = cx + p.getX(i) * r, y = cy + p.getY(i) * ry, z = cz + p.getZ(i) * r, n = new THREE.Vector3(x, (y - 0.5) * 1.6, z).normalize(), s = 0.27 + 0.4 * Math.min(1, Math.max(0, (y - 0.28) / 0.6)) + 0.06 * Math.sin(i * 5.3 + cx * 40);
-      pos.push(x, y, z); nor.push(n.x, n.y, n.z); col.push(s, s, s);
-    }
-  }
-  if (lumps > 1) for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * 6.2832, b = ((i + 1) / 5) * 6.2832, r = 0.035, q = [[a, 0], [b, 0.4], [b, 0], [a, 0], [a, 0.4], [b, 0.4]];
-    for (const [t, y] of q) { pos.push(Math.cos(t) * r, y, Math.sin(t) * r); nor.push(Math.cos(t), 0, Math.sin(t)); col.push(0.55, 0.27, 0.5); }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  return g;
 }

@@ -14,6 +14,10 @@ export const TREE = { x: -95, z: -136.4, high: 20, wide: 4.1 };
 /** A corner of the rink: a along it, o across it. */
 export const rinkAt = (a: number, o: number): P2 => [RINK.x + RINK.ux * a - RINK.uz * o, RINK.z + RINK.uz * a + RINK.ux * o];
 
+/** The four loudspeakers on the masts round the rink, and the box where the music is chosen. */
+export const PLAZA = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, o]): [number, number, number] => { const [x, z] = rinkAt(a * (RINK.l + 0.5), o * (RINK.w + 0.4)); return [x, RINK.y + 4.3, z]; });
+export const JUKEBOX: P2 = [-91.4, -141.6];
+
 /** Winter on Bevkov trg: the ice rink where it really stands every December, wooden huts, and a lit tree twice as high as the buildings. */
 export class Bevkov {
   readonly group = new THREE.Group();
@@ -47,6 +51,9 @@ export class Bevkov {
     });
     // four floodlights on slim masts
     for (const a of [-l - 0.5, l + 0.5]) for (const o of [-k - 0.4, k + 0.4]) { const [x, z] = rinkAt(a, o), y = w.ground(x, z); tube(b, x, z, y - 0.2, y + 7.2, 0.07, '#2b3032', 10, 0.05); const q = rinkAt(a - Math.sign(a) * 0.35, o - Math.sign(o) * 0.25); b.box(q[0], y + 6.95, q[1], 0.32, y + 7.12, 0.16, Math.atan2(RINK.uz, RINK.ux), '#2b3032'); b.box(q[0], y + 6.9, q[1], 0.28, y + 6.95, 0.13, Math.atan2(RINK.uz, RINK.ux), new THREE.Color(4, 4, 4) as unknown as string); }
+    // loudspeakers on the masts, turned to the ice, and a music box by the tree
+    for (const [x, y, z] of PLAZA) { const dx = RINK.x - x, dz = RINK.z - z, L = Math.hypot(dx, dz), t = Math.atan2(-dx, dz), at = (d: number, h: number) => [x + (dx / L) * d, y + h, z + (dz / L) * d]; const q = at(0.26, 0); b.box(q[0], y - 0.42, q[2], 0.2, y + 0.42, 0.17, t, '#17191b'); for (const [h, r] of [[-0.17, 0.15], [0.2, 0.07]]) bar(b, at(0.43, h) as [number, number, number], at(0.45, h) as [number, number, number], r, '#4a4f52', 16); }
+    { const [x, z] = JUKEBOX, y = w.ground(x, z), G = new THREE.Color(4, 3, 1.6) as unknown as string; b.box(x, y - 0.2, z, 0.34, y + 1.25, 0.24, 0.24, '#1f2a30'); b.box(x, y + 1.25, z, 0.38, y + 1.31, 0.28, 0.24, '#c79a3e'); b.box(x - 0.02, y + 0.78, z, 0.26, y + 1.12, 0.255, 0.24, G); b.box(x, y + 0.2, z, 0.26, y + 0.62, 0.25, 0.24, '#3b444a'); }
     // the tree's stand
     { const { x, z } = TREE, y = w.ground(x, z); tube(b, x, z, y - 0.3, y + 4, 0.26, '#4a3323', 14); for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; b.box(x + Math.cos(a) * 1.5, y - 0.3, z + Math.sin(a) * 1.5, 0.48, y + 0.62, 0.06, a + Math.PI / 2, i % 2 ? '#a62b2f' : '#efe6d2'); } }
     const m = new THREE.Mesh(b.geometry(), propMaterial(0.75)); m.castShadow = m.receiveShadow = true; return m;

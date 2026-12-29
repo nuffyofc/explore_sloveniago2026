@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Builder, LAYER } from './facades';
 import { TUNNEL as T, tunnelAt } from './bombi';
 import { env } from './sky';
+import { Underpasses } from './underpass';
 import type { World } from './world';
 
 /** Galleria Bombi, the 300 m tunnel under the castle hill, with the hundred metres of screens of the Digital Art Gallery in the middle. */
@@ -39,7 +40,7 @@ vec3 art(vec2 p, float time, float fine){
 }`;
 
 export class Tunnel {
-  readonly group = new THREE.Group(); inside = false; deep = 0;
+  readonly group = new THREE.Group(); inside = false; deep = 0; private bombi = new THREE.Group(); readonly under: Underpasses;
   constructor(world: World, wallMat: THREE.Material, phone: boolean) {
     const pos: number[] = [], at: number[] = [], part: number[] = [], P = (s: number, o: number, y: number) => [T.ax + T.ux * s - T.uz * o, T.ay + ((T.by - T.ay) * s) / T.L + y, T.az + T.uz * s + T.ux * o], arcL = Math.PI * HW;
     const strip = (o0: number, h0: number, o1: number, h1: number, a0: number, a1: number, k: number) => { for (let s = 0; s < T.L; s += 20) { const e = Math.min(T.L, s + 20), v = [[s, o0, h0, a0], [e, o0, h0, a0], [e, o1, h1, a1], [s, o1, h1, a1]]; for (const i of [0, 1, 2, 0, 2, 3]) { const q = v[i]; pos.push(...P(q[0], q[1], q[2])); at.push(q[0], q[3]); part.push(k); } } };
@@ -60,7 +61,7 @@ void main(){
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }` });
-    const tube = new THREE.Mesh(g, m); tube.frustumCulled = false; this.group.add(tube);
+    const tube = new THREE.Mesh(g, m); tube.frustumCulled = false; this.bombi.add(tube);
     // ---------- both mouths ----------
     const b = new Builder(), stone = '#b3a994', dark = '#8d8474'; for (const end of [0, 1]) {
       const s0 = end ? T.L : 0, dir = end ? 1 : -1, fy = end ? T.by : T.ay, Q = (o: number, y: number, d: number) => { const p = P(s0 + dir * d, o, 0); return [p[0], fy + y, p[2]]; }, nrm = [T.ux * dir, 0, T.uz * dir], W = 8.4, TOP = 8.2;
@@ -69,9 +70,9 @@ void main(){
       for (const k of [-1, 1]) { b.quad(Q(k * HW, -0.5, -0.4), Q(k * HW, -0.5, 0.46), Q(k * HW, SPRING, 0.46), Q(k * HW, SPRING, -0.4), [-T.uz * -k, 0, T.ux * -k], 1, 1, LAYER.plain, dark); b.quad(Q(k * HW, -0.5, 0.46), Q(k * (HW + 0.7), -0.5, 0.46), Q(k * (HW + 0.7), SPRING, 0.46), Q(k * HW, SPRING, 0.46), nrm, 1, 1, LAYER.plain, '#c6bca9'); const e = Q(k * W, 0, -5.5); b.box(e[0], fy - 1.5, e[2], 5.8, fy + TOP, 0.4, Math.atan2(T.uz, T.ux), dark, LAYER.plain); }
       const c = Q(0, 0, -5.5); b.box(c[0], fy + 5.0, c[2], 5.8, fy + TOP, W, Math.atan2(T.uz, T.ux), '#6f7a4c'); const l = Q(0, 0, 0.35); b.box(l[0], fy + TOP, l[2], 0.55, fy + TOP + 0.35, W + 0.3, Math.atan2(T.uz, T.ux), '#d0c7b5');
       const cv = document.createElement('canvas'); cv.width = 256; cv.height = 512; const x = cv.getContext('2d')!; x.fillStyle = '#0c0d10'; x.fillRect(0, 0, 256, 512); const gr = x.createLinearGradient(0, 0, 256, 220); gr.addColorStop(0, '#d8321e'); gr.addColorStop(0.5, '#e9d3b0'); gr.addColorStop(1, '#2f9ea6'); x.fillStyle = gr; x.fillRect(0, 0, 256, 190); x.fillStyle = '#fff'; x.font = "800 92px 'Familjen Grotesk Variable', sans-serif"; x.fillText('DAG', 20, 290); x.font = "600 27px 'Familjen Grotesk Variable', sans-serif"; ['Digital Art Gallery', 'Galleria Bombi', 'Gorizia'].forEach((t, i) => x.fillText(t, 22, 345 + i * 38)); const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
-      const e = Q(HW + 2.3, 1.55, 0.95), sign = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.4, 0.16), [0, 1, 2, 3, 4, 5].map((i) => (i > 3 ? new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: '#fff', emissiveIntensity: 0.35, roughness: 0.4 }) : new THREE.MeshStandardMaterial({ color: '#17191c' })))); sign.position.set(e[0], e[1], e[2]); sign.rotation.y = Math.atan2(nrm[0], nrm[2]); this.group.add(sign);
+      const e = Q(HW + 2.3, 1.55, 0.95), sign = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.4, 0.16), [0, 1, 2, 3, 4, 5].map((i) => (i > 3 ? new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: '#fff', emissiveIntensity: 0.35, roughness: 0.4 }) : new THREE.MeshStandardMaterial({ color: '#17191c' })))); sign.position.set(e[0], e[1], e[2]); sign.rotation.y = Math.atan2(nrm[0], nrm[2]); this.bombi.add(sign);
     }
-    const mouth = new THREE.Mesh(b.geometry(), wallMat); mouth.castShadow = mouth.receiveShadow = !phone; this.group.add(mouth); void world;
+    const mouth = new THREE.Mesh(b.geometry(), wallMat); mouth.castShadow = mouth.receiveShadow = !phone; this.bombi.add(mouth); this.under = new Underpasses(world, wallMat, phone); this.group.add(this.bombi, this.under.group);
   }
-  update(eye: THREE.Vector3) { const q = tunnelAt(eye.x, eye.z), y = eye.y - q.y; this.inside = q.t > 0 && q.t < T.L && Math.abs(q.o) < HW && y > -1 && y < 5; this.deep = this.inside ? Math.min(1, Math.min(q.t, T.L - q.t) / 12) : 0; this.group.visible = Math.hypot(eye.x + 1600, eye.z - 1190) < 1300; }
+  update(eye: THREE.Vector3) { const q = tunnelAt(eye.x, eye.z), y = eye.y - q.y; this.inside = q.t > 0 && q.t < T.L && Math.abs(q.o) < HW && y > -1 && y < 5; this.deep = this.inside ? Math.min(1, Math.min(q.t, T.L - q.t) / 12) : 0; this.bombi.visible = Math.hypot(eye.x + 1600, eye.z - 1190) < 1300; this.under.update(eye); this.inside ||= this.under.inside; }
 }

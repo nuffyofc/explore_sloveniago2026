@@ -27,8 +27,7 @@ export function dress(c: City) {
   readBorder(c); c.props.fountain = c.props.fountain.filter((_, i, l) => { const k = i - (i % 3); return Math.hypot(l[k] / 10 + 1883, l[k + 1] / 10 - 1170) > 6; }); // modelled by hand in its true place
   const plain = new Set('#d8dcd6 #e8e4da #ecd2b4 #f2eee4 #e6d3b8 #f0dfc6 #d9cdbb #e9dcc3 #efe6d6 #ddd6cb'.split(' '));
   for (const b of c.buildings) {
-    const x = b.p[0] / 10, z = b.p[1] / 10, t = cityOf(x, z), r = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1; b.c = t; if (t === GO && oldTown(x, z) > 0.3) { b.o = 1; if (b.k !== 5 && b.k !== 6) { b.t = Math.min(b.t, b.b + 172); if (b.k === 3) b.k = 1; } }
-    if (t !== NG && [0, 1, 2, 4, 7].includes(b.k)) b.t = Math.min(b.t, b.b + (b.k === 0 || b.k === 4 ? 105 : t === SE ? 122 : b.k === 7 ? 165 : 150 + Math.floor(r * 22))); // the scan sees trees and masts on top of houses
+    const x = b.p[0] / 10, z = b.p[1] / 10, t = cityOf(x, z), r = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1; b.c = t; if (t === GO && oldTown(x, z) > 0.3) { b.o = 1; if (b.k === 3) b.k = 1; }
     if (plain.has(b.w) && b.k !== 3) { const l = PLASTER[t], n = t === NG ? (r > 0.9 ? 8 + (Math.floor(r * 977) % 4) : Math.floor(r * 80) % 8) : Math.floor(r * 997) % l.length; b.w = l[n]; }
     if (b.q || t !== NG) { const q = TILES[Math.floor(r * 331) % TILES.length], m = (i: number) => Math.round(parseInt(b.r.slice(i, i + 2), 16) * 0.35 + parseInt(q.slice(i, i + 2), 16) * 0.65).toString(16).padStart(2, '0'); if (t !== NG || ![1, 2, 3, 7].includes(b.k)) b.r = `#${m(1)}${m(3)}${m(5)}`; }
   }

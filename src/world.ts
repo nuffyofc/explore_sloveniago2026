@@ -1,4 +1,5 @@
-import { cutHill, pave, TUNNEL, tunnelAt } from './bombi';
+import { cutHill, onRun, pave, raise, RUNS, TUNNEL, tunnelAt, type Run } from './bombi';
+import { BORES } from './bores';
 import type { City, Place, Way } from './data';
 
 /** The ice rink on Bevkov trg: middle, direction of its long side, half length and half width, height of the ice. gate = side with the way in. */
@@ -13,6 +14,7 @@ export class World {
   private walls = new Map<number, number[]>();
   private inCell = new Map<number, number[]>();
   private deckCell = new Map<number, Deck[]>();
+  private runCell = new Map<number, Run[]>();
   private nameCell = new Map<number, [number, number, number, number, string][]>();
   private adj = new Map<number, [number, number, boolean][]>();
   private lane = new Map<number, { side: number; limit: number; name: string }>();
@@ -20,7 +22,7 @@ export class World {
   taxi: Set<number>;
 
   constructor(readonly city: City) {
-    cutHill(city); pave(city); this.taxi = new Set(city.taxi);
+    cutHill(city); raise(city); pave(city); this.dig(); this.taxi = new Set(city.taxi);
     this.buildWalls();
     this.buildDecks(); this.rink();
     this.buildStreets();
@@ -32,8 +34,37 @@ export class World {
 
   gridHeight(i: number, j: number) { return this.city.heights[j * this.city.cols + i] * 0.02; }
 
-  /** Ground height, on exactly the triangles that are drawn. */
-  ground(x: number, z: number) {
+  /** Tunnels and underpasses: which cells they touch, and their roads, which the map leaves out or lays over the hill. */
+  private dig() {
+    for (const u of RUNS) this.cells(u.ax, u.az, u.bx, u.bz, u.hw + 1, (k) => { const l = this.runCell.get(k); l ? l.push(u) : this.runCell.set(k, [u]); });
+    const c = this.city, ok = new Set(c.taxi), near = (x: number, z: number, d: number) => { let n = -1; for (let i = 0; i < c.nodes.length; i += 2) { const q = Math.hypot(c.nodes[i] / 10 - x, c.nodes[i + 1] / 10 - z); if (q < d) { d = q; n = i / 2; } } return n; };
+    for (const b of BORES) {
+      const p = b.way, d = p.map((_, i) => (i ? Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]) : 0)); for (let i = 1; i < d.length; i++) d[i] += d[i - 1];
+      const ends = [p[0], p[p.length - 1]].map(([x, z]) => near(x, z, 0.6)), old = ends[0] < 0 || ends[1] < 0 ? undefined : c.ways.find((w) => w.i.includes(ends[0]) && w.i.includes(ends[1])), y = (t: number) => b.t[0][2] + (b.t[b.t.length - 1][2] - b.t[0][2]) * t;
+      if (old) { old.b = 1; this.tubes.add(old); for (const i of old.i) this.nodeY.set(i, y(Math.min(1, Math.hypot(this.nx(i) - p[0][0], this.nz(i) - p[0][1]) / d[d.length - 1]))); continue; }
+      const i = p.map(([x, z], k) => { const e = k === 0 ? ends[0] : k === p.length - 1 ? ends[1] : -1; if (e >= 0) return e; c.nodes.push(Math.round(x * 10), Math.round(z * 10)); return c.nodes.length / 2 - 1; }), w: Way = { k: c.kinds.indexOf(b.k), w: b.k === 'primary' ? 64 : b.k === 'cycleway' ? 24 : b.k === 'service' ? 40 : 20, i, b: 1 };
+      if (b.n) { const n = c.names.indexOf(b.n); w.n = n > 0 ? n : c.names.push(b.n) - 1; } if (b.car) w.d = 1; if (b.one) w.o = 1; c.ways.push(w); this.tubes.add(w); i.forEach((n, k) => this.nodeY.set(n, y(d[k] / d[d.length - 1]))); if (b.car && ok.has(i[0]) && ok.has(i[i.length - 1])) for (const n of i.slice(1, -1)) c.taxi.push(n);
+    }
+  }
+  /** Ways that run through a tunnel. */
+  readonly tubes = new Set<Way>();
+  /** The road in a tunnel or cutting at a spot, about level with y; `open` = only cuttings, at any height. */
+  runAt(x: number, z: number, y: number, r = 0, open = false) {
+    let best: { u: Run; t: number; o: number; y: number } | null = null, far = open ? 1e9 : 2.4;
+    for (const u of this.runCell.get(this.cellOf(x, z)) ?? []) { if (open && !u.open) continue; const q = onRun(u, x, z, r); if (!q) continue; const d = open ? q.y : Math.abs(y - q.y); if (d < far) { far = d; best = { u, ...q }; } }
+    return best;
+  }
+  /** Where the ground is dug away: in a cutting, or at a tunnel mouth. With a margin of a metre or more also where the tunnel has too little earth on it for roots. */
+  sunk(x: number, z: number, margin = 0) {
+    for (const u of this.runCell.get(this.cellOf(x, z)) ?? []) { const q = onRun(u, x, z, -margin); if (q && (u.open || this.terrain(x, z) < q.y + u.h + (u.vault ? u.hw : 0) + (margin >= 1 ? 4 : 0.1))) return true; } return false;
+  }
+  /** Does a line on the map cross such a place? */
+  crosses(ax: number, az: number, bx: number, bz: number) { const n = Math.ceil(Math.hypot(bx - ax, bz - az)); for (let i = 0; i <= n; i++) if (this.sunk(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n, 0.5)) return true; return false; }
+
+  /** Ground height: on exactly the triangles that are drawn, or on the road of a cutting. */
+  ground(x: number, z: number) { return this.runCell.get(this.cellOf(x, z)) ? this.runAt(x, z, 0, 0, true)?.y ?? this.terrain(x, z) : this.terrain(x, z); }
+  /** The same without the cuttings. */
+  terrain(x: number, z: number) {
     const c = this.city;
     const fx = Math.min(Math.max((x - c.x0) / c.step, 0), c.cols - 1.001), fz = Math.min(Math.max((z - c.z0) / c.step, 0), c.rows - 1.001);
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
@@ -93,6 +124,7 @@ export class World {
     for (let s = 0; s < n; s++) {
       const px = x, pz = z;
       x += dx / n; z += dz / n;
+      if (y < 1e8) { const step = this.kept(px, pz, x, z, r + 0.1, y); if (step) { [x, z] = step; continue; } }
       let clear = false;
       for (let pass = 0; pass < 4 && !clear; pass++) {
         clear = true;
@@ -109,6 +141,14 @@ export class World {
     }
     return [Math.min(Math.max(x, this.city.x0 + 20), this.x1 - 20), Math.min(Math.max(z, this.city.z0 + 20), this.z1 - 20)];
   }
+  /** Tunnel walls, and the edges of cuttings from both sides. Null where neither matters. */
+  private kept(px: number, pz: number, x: number, z: number, r: number, y: number): [number, number] | null {
+    if (!this.runCell.has(this.cellOf(x, z)) && !this.runCell.has(this.cellOf(px, pz))) return null;
+    const next = this.runAt(x, z, y, r); if (next && !next.u.open) return [x, z]; const was = this.runAt(px, pz, y), level = (a: number, b: number) => Math.abs(this.terrain(a, b) - y) < 0.7;
+    if (next) return null; if (!was) { const e = this.runAt(x, z, 0, 0, true); if (!e || e.y > y - 0.7 || this.deckY(x, z, y) !== null) return null; const k = (x - px) * e.u.ux + (z - pz) * e.u.uz, a = px + e.u.ux * k, b = pz + e.u.uz * k; return this.runAt(a, b, 0, 0, true) ? [px, pz] : [a, b]; }
+    const u = was.u, t = (x - u.ax) * u.ux + (z - u.az) * u.uz, side = -(x - u.ax) * u.uz + (z - u.az) * u.ux; if ((u.open || t < 0 || t > u.L) && level(x, z)) return null;
+    const o = Math.max(-u.hw + r, Math.min(u.hw - r, side)), a = u.ax + u.ux * t - u.uz * o, b = u.az + u.uz * t + u.ux * o; return this.runAt(a, b, y, r - 0.02) || level(a, b) ? [a, b] : [px, pz];
+  }
   private wallDistance(l: number[], x: number, z: number) {
     let m = 1e9;
     for (let i = 0; i < l.length; i += 4) {
@@ -120,7 +160,7 @@ export class World {
 
   /** The laser scan has no bridges. Give each bridge node a height between the two banks. */
   private buildDecks() {
-    const c = this.city, bridges = c.ways.filter((w) => w.b), land = new Set<number>();
+    const c = this.city, bridges = c.ways.filter((w) => w.b && !this.tubes.has(w)), land = new Set<number>();
     for (const w of c.ways) if (!w.b) for (const i of w.i) land.add(i);
     const link = new Map<number, [number, number][]>();
     for (const w of bridges) for (let s = 1; s < w.i.length; s++) {
@@ -129,7 +169,7 @@ export class World {
     }
     const free: number[] = [];
     for (const [n, l] of link) {
-      this.nodeY.set(n, this.ground(this.nx(n), this.nz(n)));
+      if (!this.nodeY.has(n)) this.nodeY.set(n, this.terrain(this.nx(n), this.nz(n)));
       if (!land.has(n) && l.length > 1) free.push(n);
     }
     for (let pass = 0; pass < 400; pass++) for (const n of free) {
@@ -150,12 +190,17 @@ export class World {
   floor(x: number, z: number, y: number) {
     { const q = tunnelAt(x, z); if (q.t > -0.3 && q.t < TUNNEL.L + 0.3 && Math.abs(q.o) < TUNNEL.half && y < q.y + 4) return q.y; }
     if (this.onIce(x, z)) return RINK.y;
-    let h = this.ground(x, z);
+    { const q = this.runAt(x, z, y); if (q && !q.u.open) return q.y; }
+    const h = this.ground(x, z), d = this.deckY(x, z, y); return d !== null && d > h ? d : h;
+  }
+  /** The deck of a bridge about level with y, or null. */
+  private deckY(x: number, z: number, y: number) {
+    let h: number | null = null;
     for (const d of this.deckCell.get(this.cellOf(x, z)) ?? []) {
       const ex = d.bx - d.ax, ez = d.bz - d.az, t = Math.min(1, Math.max(0, ((x - d.ax) * ex + (z - d.az) * ez) / (ex * ex + ez * ez || 1)));
       if (Math.hypot(x - d.ax - t * ex, z - d.az - t * ez) > d.w / 2 + 0.2) continue;
       const dy = d.ay + t * (d.by - d.ay);
-      if (dy > h && dy < y + 1.6) h = dy;
+      if (dy < y + 1.6 && (h === null || dy > h)) h = dy;
     }
     return h;
   }
