@@ -7,6 +7,7 @@ import { Builder, LAYER } from './facades';
 import { Landmarks } from './landmarks';
 import { env } from './sky';
 import { groundMaterial } from './ground';
+import { bridges } from './bridges';
 import { bakeLamps, grey, propMaterial, wallMaterial } from './materials';
 import { Painter } from './paint';
 import { Streets } from './streets';
@@ -175,8 +176,9 @@ export class Scenery {
   /** Bridges, bus stops and hand-made landmarks. Small enough to keep loaded. */
   private fixed() {
     const b = new Builder(), w = this.world, c = this.city;
+    bridges(b, w, !this.q.shadows); // decks for cars and walkers
     for (const d of w.decks) {
-      const L = Math.hypot(d.bx - d.ax, d.bz - d.az); if (L < 0.2) continue;
+      if (!d.rail) continue; const L = Math.hypot(d.bx - d.ax, d.bz - d.az); if (L < 0.2) continue;
       const nx = -(d.bz - d.az) / L, nz = (d.bx - d.ax) / L, hw = d.w / 2, th = d.foot ? 0.4 : 0.9, P = (e: 0 | 1, s: number, y: number) => [(e ? d.bx : d.ax) + nx * s, (e ? d.by : d.ay) + y, (e ? d.bz : d.az) + nz * s];
       b.quad(P(0, -hw, 0.02), P(1, -hw, 0.02), P(1, hw, 0.02), P(0, hw, 0.02), [0, 1, 0], 1, L / 4, LAYER.plain, d.rail ? '#8a8178' : d.foot ? '#b5aca0' : '#66696d');
       b.quad(P(0, -hw, -th), P(1, -hw, -th), P(1, hw, -th), P(0, hw, -th), [0, -1, 0], 1, 1, LAYER.plain, '#a9a49b');

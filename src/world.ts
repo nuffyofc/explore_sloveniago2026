@@ -1,4 +1,4 @@
-import { cutHill, onRun, pave, raise, RUNS, TUNNEL, tunnelAt, type Run } from './bombi';
+import { cutHill, EASE, onRun, pave, raise, RUNS, TUNNEL, tunnelAt, type Run } from './bombi';
 import { BORES } from './bores';
 import type { City, Place, Way } from './data';
 
@@ -37,6 +37,7 @@ export class World {
   /** Tunnels and underpasses: which cells they touch, and their roads, which the map leaves out or lays over the hill. */
   private dig() {
     for (const u of RUNS) this.cells(u.ax, u.az, u.bx, u.bz, u.hw + 1, (k) => { const l = this.runCell.get(k); l ? l.push(u) : this.runCell.set(k, [u]); });
+    { const l = this.city.props.lamps, keep: number[] = []; for (let i = 0; i < l.length; i += 4) if (!this.sunk(l[i] / 10, l[i + 1] / 10, -0.9)) keep.push(l[i], l[i + 1], l[i + 2], l[i + 3]); this.city.props.lamps = keep; for (const k of ['bench', 'waste_basket'] as const) { const v = this.city.props[k]; this.city.props[k] = v.filter((_, i) => { const j = i - (i % 3); return !this.sunk(v[j] / 10, v[j + 1] / 10, -0.4); }); } } // no lamp post, bench or bin in the middle of a road down there
     const c = this.city, ok = new Set(c.taxi), near = (x: number, z: number, d: number) => { let n = -1; for (let i = 0; i < c.nodes.length; i += 2) { const q = Math.hypot(c.nodes[i] / 10 - x, c.nodes[i + 1] / 10 - z); if (q < d) { d = q; n = i / 2; } } return n; };
     for (const b of BORES) {
       const p = b.way, d = p.map((_, i) => (i ? Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]) : 0)); for (let i = 1; i < d.length; i++) d[i] += d[i - 1];
@@ -50,8 +51,8 @@ export class World {
   readonly tubes = new Set<Way>();
   /** The road in a tunnel or cutting at a spot, about level with y; `open` = only cuttings, at any height. */
   runAt(x: number, z: number, y: number, r = 0, open = false) {
-    let best: { u: Run; t: number; o: number; y: number } | null = null, far = open ? 1e9 : 2.4;
-    for (const u of this.runCell.get(this.cellOf(x, z)) ?? []) { if (open && !u.open) continue; const q = onRun(u, x, z, r); if (!q) continue; const d = open ? q.y : Math.abs(y - q.y); if (d < far) { far = d; best = { u, ...q }; } }
+    let best: { u: Run; t: number; o: number; e: number; y: number } | null = null, far = open ? 1e9 : 2.4;
+    for (const u of this.runCell.get(this.cellOf(x, z)) ?? []) { if (open && !u.open) continue; const q = onRun(u, x, z, r); if (!q) continue; const d = open ? q.y + q.e * 1000 : Math.abs(y - q.y) + q.e * 0.01; if (d < far) { far = d; best = { u, ...q }; } }
     return best;
   }
   /** Where the ground is dug away: in a cutting, or at a tunnel mouth. With a margin of a metre or more also where the tunnel has too little earth on it for roots. */
@@ -62,7 +63,10 @@ export class World {
   crosses(ax: number, az: number, bx: number, bz: number) { const n = Math.ceil(Math.hypot(bx - ax, bz - az)); for (let i = 0; i <= n; i++) if (this.sunk(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n, 0.5)) return true; return false; }
 
   /** Ground height: on exactly the triangles that are drawn, or on the road of a cutting. */
-  ground(x: number, z: number) { return this.runCell.get(this.cellOf(x, z)) ? this.runAt(x, z, 0, 0, true)?.y ?? this.terrain(x, z) : this.terrain(x, z); }
+  ground(x: number, z: number) { return this.runCell.get(this.cellOf(x, z)) ? this.cutY(x, z) ?? this.terrain(x, z) : this.terrain(x, z); }
+  /** The road of a cutting; near its outer end (s metres away) it follows the ground, which slopes sideways too. */
+  private cutY(x: number, z: number) { const q = this.runAt(x, z, 0, 0, true); return q && this.ease(x, z, q.y, q.u.out + q.t * q.u.way, q.o * -q.u.uz, q.o * q.u.ux); }
+  ease(x: number, z: number, y: number, s: number, ox: number, oz: number) { return s >= EASE ? y : y + (this.terrain(x, z) - this.terrain(x - ox, z - oz)) * (1 - Math.max(0, s / EASE)); }
   /** The same without the cuttings. */
   terrain(x: number, z: number) {
     const c = this.city;
@@ -176,6 +180,11 @@ export class World {
       let s = 0, k = 0;
       for (const [q, d] of link.get(n)!) { s += this.nodeY.get(q)! / d; k += 1 / d; }
       this.nodeY.set(n, s / k);
+    }
+    // a bridge over a cutting leaves room for those below, also where the 8 m grid has worn its banks down
+    for (const w of bridges) for (let i = 1; i < w.i.length; i++) {
+      const [ax, az, bx, bz] = [this.nx(w.i[i - 1]), this.nz(w.i[i - 1]), this.nx(w.i[i]), this.nz(w.i[i])], cut = this.runAt((ax + bx) / 2, (az + bz) / 2, 0, 0, true); if (!cut || Math.hypot(bx - ax, bz - az) > 12) continue;
+      for (const n of [w.i[i - 1], w.i[i]]) this.nodeY.set(n, Math.max(this.nodeY.get(n)!, cut.y + 2.9));
     }
     const foot = new Set(['footway', 'path', 'steps', 'cycleway', 'pedestrian'].map((k) => c.kinds.indexOf(k)));
     for (const w of bridges) for (let s = 1; s < w.i.length; s++) {
@@ -400,7 +409,8 @@ export class World {
       }
       if (!tight) break; X = nx; Z = nz;
     }
-    const n = X.length, Y = smooth(smooth(X.map((x, i) => { const l = legs[leg[i]]; if (!l.bridge) return this.ground(x, Z[i]); const t = Math.min(1, Math.max(0, ((x - this.nx(l.a)) * l.ux + (Z[i] - this.nz(l.a)) * l.uz) / l.L)); return this.nodeY.get(l.a)! + t * (this.nodeY.get(l.b)! - this.nodeY.get(l.a)!); }), 4), 3);
+    const n = X.length, Y = smooth(smooth(X.map((x, i) => { const l = legs[leg[i]]; if (!l.bridge) { // the last step out of a tunnel may still be under the hill
+        for (const [n, s] of [[l.a, legs[leg[i] - 1]], [l.b, legs[leg[i] + 1]]] as const) { const q = s?.bridge && this.runAt(x, Z[i], this.nodeY.get(n) ?? 1e9); if (q && !q.u.open) return q.y; } return this.ground(x, Z[i]); } const t = Math.min(1, Math.max(0, ((x - this.nx(l.a)) * l.ux + (Z[i] - this.nz(l.a)) * l.uz) / l.L)); return this.nodeY.get(l.a)! + t * (this.nodeY.get(l.b)! - this.nodeY.get(l.a)!); }), 4), 3);
     const D = [0]; for (let i = 1; i < n; i++) D.push(D[i - 1] + Math.hypot(X[i] - X[i - 1], Z[i] - Z[i - 1]));
     // 5. speed: street limit, comfortable in bends, soft starts and stops
     const V = X.map((_, i) => {

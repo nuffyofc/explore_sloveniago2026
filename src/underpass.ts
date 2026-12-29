@@ -75,7 +75,11 @@ export class Underpasses {
     ext(T.ax, T.ay, T.az, T.bx, T.by, T.bz, T.half, -1, 0.2, 0.2); ext(BORE.ax, BORE.ay, BORE.az, BORE.bx, BORE.by, BORE.bz, 2.6, 5.6, 0.9, 0.9);
     for (const b of BORES) {
       const half = cutHalf(b), n = b.t.length; this.group.add(this.site(b, half));
-      for (let i = 1; i < n; i++) ext(b.t[i - 1][0], b.t[i - 1][2], b.t[i - 1][1], b.t[i][0], b.t[i][2], b.t[i][1], b.hw, b.vault ? -b.h : b.h, i > 1 ? 0.4 : 0, i < n - 1 ? 0.4 : 0);
+      for (let i = 1; i < n; i++) ext(b.t[i - 1][0], b.t[i - 1][2], b.t[i - 1][1], b.t[i][0], b.t[i][2], b.t[i][1], b.hw, b.vault ? -b.h : b.h, 0.4, 0.4);
+      for (const e of [0, 1]) { // where the road meets the mouth at an angle, the wedge between the two is dug away as well
+        const m = b.t[e ? n - 1 : 0], q = b.t[e ? n - 2 : 1], c = e ? b.b[1] : b.a[b.a.length - 2], l = Math.hypot(m[0] - q[0], m[1] - q[1]), ux = (m[0] - q[0]) / l, uz = (m[1] - q[1]) / l, k = Math.hypot(c[0] - m[0], c[1] - m[1]), turn = Math.abs(ux * (c[1] - m[1]) - uz * (c[0] - m[0])) / k; if (turn < 0.05) continue;
+        const d = half * turn + 0.5; ext(m[0], m[2], m[1], m[0] + ux * d, m[2], m[1] + uz * d, half + 0.15, 99, 0.2, 0);
+      }
       for (const line of [b.a, b.b]) { // fewer, longer pieces will do for cutting the ground
         let k = 0;
         for (let i = 1; i < line.length; i++) {
@@ -102,12 +106,15 @@ export class Underpasses {
     }
     // ---------- cuttings ----------
     for (const line of [b.a, b.b]) {
-      const R = ribs(line, 1), pos: number[] = [], uv: number[] = [], idx: number[] = []; R.forEach((r, i) => { for (const k of [-1, 1]) { pos.push(...off(r, k * (half + EDGE), 0)); uv.push((k + 1) / 2, r.s / 9); } if (i) { const a = i * 2; idx.push(a - 2, a - 1, a, a - 1, a + 1, a); } });
+      const R = ribs(line, 1), first = line === b.a, len = R[R.length - 1].s, C = 8, pos: number[] = [], uv: number[] = [], idx: number[] = [], low = (r: Rib, o: number) => { const p = off(r, o, 0); return w.ease(p[0], p[2], p[1], first ? r.s : len - r.s, r.nx * o, r.nz * o) - r.y; };
+      R.forEach((r, i) => { for (let j = 0; j <= C; j++) { const o = (j / C) * 2 - 1, q = o * (half + EDGE); pos.push(...off(r, q, low(r, q))); uv.push((o + 1) / 2, r.s / 9); if (i && j) { const a = i * (C + 1) + j, e = a - C - 1; idx.push(e - 1, e, a - 1, e, a, a - 1); } } });
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeBoundingSphere();
-      add(geo, this.floor(b.floor, half + EDGE)); for (const k of [-1, 1]) this.side(walls, b, half, R, k);
-      // the far end, where the bumpy ground takes over
-      const first = line === b.a, e = first ? R[0] : R[R.length - 1], sg = first ? 1 : -1, n = [e.nz * sg, 0, -e.nx * sg];
-      for (let i = 0; i < 8; i++) { const p = [i, i + 1].map((j) => { const q = off(e, -half + (j / 8) * 2 * half, 0); return [q[0], w.terrain(q[0], q[2]), q[2]]; }), up = p[0][1] + p[1][1] > 2 * e.y ? 1 : -1; walls.quad([p[0][0], e.y - 0.05, p[0][2]], [p[1][0], e.y - 0.05, p[1][2]], p[1], p[0], [n[0] * up, 0, n[2] * up], 1, 1, LAYER.plain, '#5a5b5d'); }
+      add(geo, this.floor(b.floor, half + EDGE)); for (const k of [-1, 1]) this.side(walls, b, half, R, k, low);
+    }
+    for (const e of [0, 1]) { // road in the wedge where cutting and mouth meet at an angle
+      const m = b.t[e ? b.t.length - 1 : 0], q = b.t[e ? b.t.length - 2 : 1], c = e ? b.b[1] : b.a[b.a.length - 2], l = Math.hypot(m[0] - q[0], m[1] - q[1]), ux = (m[0] - q[0]) / l, uz = (m[1] - q[1]) / l, turn = Math.abs(ux * (c[1] - m[1]) - uz * (c[0] - m[0])) / Math.hypot(c[0] - m[0], c[1] - m[1]); if (turn < 0.05) continue;
+      const d = half * turn + 0.5, s = e ? 1 : -1, P = (t: number, o: number) => [m[0] + ux * t - uz * s * o, m[2] - 0.03, m[1] + uz * t + ux * s * o], h = half + EDGE, geo = new THREE.BufferGeometry(); // same left and right as the road
+      geo.setAttribute('position', new THREE.Float32BufferAttribute([...P(-0.5, -h), ...P(-0.5, h), ...P(d, -h), ...P(d, h)], 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0.5, 1, 0.5, 0, 0.6, 1, 0.6], 2)); geo.setIndex(e ? [0, 1, 2, 1, 3, 2] : [0, 2, 1, 1, 2, 3]); geo.computeBoundingSphere(); add(geo, this.floor(b.floor, half + EDGE));
     }
     add(walls.geometry(), this.wallMat, true); let r = 0; for (const l of [b.a, b.t, b.b]) for (const p of l) r = Math.max(r, Math.hypot(p[0] - mid[0], p[1] - mid[1])); this.sites.push({ g, x: mid[0], z: mid[1], r }); return g;
   }
@@ -128,11 +135,11 @@ export class Underpasses {
     if (LOOK[t.look] === 2) { for (const y of [0.5, 1.0]) b.box(m[0], r.y + TOP + 0.2 + y, m[2], W, r.y + TOP + 0.24 + y, 0.025, turn, '#8f9698'); for (let i = 0, c = Math.ceil(W); i <= c; i++) { const q = Q(-W + (i * 2 * W) / c, 0, -0.08); b.box(q[0], r.y + TOP + 0.2, q[2], 0.025, r.y + TOP + 1.24, 0.025, turn, '#8f9698'); } }
   }
   /** One side of a cutting: a wall up to the ground above, or a verge down to the ground below. */
-  private side(b: Builder, t: Bore, half: number, R: Rib[], k: number) {
+  private side(b: Builder, t: Bore, half: number, R: Rib[], k: number, low: (r: Rib, o: number) => number) {
     const w = this.world, H = R.map((r) => { let y = -99; for (const e of [0, 0.3]) { const q = off(r, k * (half + e), 0); y = Math.max(y, w.terrain(q[0], q[2])); } return y - r.y; }), green = t.floor === 'cycle' || t.floor === 'foot' || t.floor === 'gravel', stone = t.look === 'stone', rail = LOOK[t.look] === 2;
     for (let i = 1; i < R.length; i++) {
       const p = R[i - 1], q = R[i], a = H[i - 1], e = H[i], n = [-p.nx * k, 0, -p.nz * k], L = q.s - p.s, strip = (y0: number, y1: number, z0: number, z1: number, o: number, c: string, lay: number = LAYER.plain) => b.quad(off(p, k * (half + o), y0), off(q, k * (half + o), z0), off(q, k * (half + o), z1), off(p, k * (half + o), y1), n, L / 2, Math.max(0.05, (y1 - y0 + z1 - z0) / 4), lay, c);
-      if (Math.max(a, e) < -0.12) { const f = off(p, k * (half + 1.4), 0), h = off(q, k * (half + 1.4), 0); b.quad(off(p, k * half, 0), off(q, k * half, 0), [h[0], w.terrain(h[0], h[2]) - 0.05, h[2]], [f[0], w.terrain(f[0], f[2]) - 0.05, f[2]], [0, 1, 0], 1, 1, LAYER.plain, '#6c7a45'); continue; }
+      if (Math.max(a, e) < -0.12) { const f = off(p, k * (half + 1.4), 0), h = off(q, k * (half + 1.4), 0); b.quad(off(p, k * half, low(p, k * half)), off(q, k * half, low(q, k * half)), [h[0], w.terrain(h[0], h[2]) - 0.05, h[2]], [f[0], w.terrain(f[0], f[2]) - 0.05, f[2]], [0, 1, 0], 1, 1, LAYER.plain, '#6c7a45'); continue; }
       if (Math.max(a, e) < 0.1) continue; const A = Math.max(0.02, a) + 0.1, E = Math.max(0.02, e) + 0.1;
       if (t.look === 'crib' && Math.max(A, E) > 1.4) { strip(-0.3, A - 0.05, -0.3, E - 0.05, 0.06, IVY); for (let y = 0; y < Math.max(A, E) - 0.3; y += 0.95) if (y < A && y < E) strip(y, Math.min(y + 0.42, A), y, Math.min(y + 0.42, E), 0, '#c3beb1'); }
       else if (stone) strip(-0.3, A, -0.3, E, 0, STONE, LAYER.ashlar);

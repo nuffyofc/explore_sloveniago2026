@@ -43,8 +43,8 @@ def follow(way, end):
     """The road on from one mouth: points a metre apart, straightest way of the same sort."""
     p, n = P[way], W[way]["nodes"]
     if end: p, n = p[::-1], n[::-1]
-    line = [p[0]]; ux, uz = p[0][0] - p[1][0], p[0][1] - p[1][1]; cur, node, total = way, n[0], 0
-    while total < 70:
+    line = [p[0]]; ux, uz = p[0][0] - p[1][0], p[0][1] - p[1][1]; cur, node, total = way, n[0], 0; reach = 130 if W[way]["tags"]["highway"] == "primary" else 70
+    while total < reach:
         best = None
         for q in at.get(node, []):
             nn = W[q]["nodes"]; k = nn.index(node)
@@ -60,7 +60,7 @@ def follow(way, end):
     d = [0]
     for a, b in zip(line, line[1:]): d.append(d[-1] + math.dist(a, b))
     r = []
-    for t in np.arange(0, min(d[-1], 70) + .01, 1):
+    for t in np.arange(0, min(d[-1], reach) + .01, 1):
         k = max(0, min(len(line) - 2, int(np.searchsorted(d, t, "right")) - 1)); f = (t - d[k]) / (d[k + 1] - d[k] or 1)
         r.append((line[k][0] + f * (line[k + 1][0] - line[k][0]), line[k][1] + f * (line[k + 1][1] - line[k][1])))
     return r
@@ -100,16 +100,20 @@ for id, look, hw, h, vault, off, floor, *own in SITES:
         for k in range(len(y)):
             if y[k] is None: y[k] = next((y[m] for d in range(1, 40) for m in (k + d, k - d) if 0 <= m < len(y) and y[m] is not None), gr[k])
         # at the mouth itself the scan already sees the top
+        if len(y) > 10 and y[0] - min(y[6:10]) > 1.5: y[:8] = [min(v, min(y[6:10])) for v in y[:8]]
         k0 = min(3, len(y) - 1); m = min(y[1:5]) if len(y) > 5 else min(y)
         for k in range(k0): y[k] = min(y[k], y[k0]) if len(y) > 3 else m
+        wide = [float(np.median(y[max(0, k - 6):k + 7])) for k in range(len(y))]
+        y = [m if v - m > .8 and k > 5 else v for k, (v, m) in enumerate(zip(y, wide))] # another bridge or a parked lorry over the road
         y = [float(np.median(y[max(0, k - 2):k + 3])) for k in range(len(y))]; y = [sum(y[max(0, k - 2):k + 3]) / len(y[max(0, k - 2):k + 3]) for k in range(len(y))]
         if own: y = [own[e] + (gr[min(40, len(gr) - 1)] - own[e]) * min(1, k / 40) for k in range(len(y))]
         last = 6
         for k in range(len(y)):
             if abs(gr[k] - y[k]) > .25 and k - last < 9: last = k
-        last = min(last + 5, len(y) - 1); line = []
+        # it ends where road and drawn ground meet best, and runs into the ground over ten metres
+        last = min(range(min(last, len(y) - 11) if len(y) > 20 else min(last, len(y) - 1), min(last + 12, len(y))), key=lambda k: abs(gr[k] - y[k]) + k * .01 + max(0, 8 - k)); ease = min(10, max(3, last - 3)); line = []
         for k in range(last + 1):
-            f = max(0, min(1, (k - (last - 5)) / 5)); line.append((*r[k], y[k] + f * (gr[k] - y[k])))
+            f = max(0, min(1, (k - (last - ease)) / ease)); line.append((*r[k], y[k] + f * (gr[k] - y[k])))
         ends.append(line)
     y0, y1 = ends[0][0][2], ends[1][0][2]
     tube = [(x, z, y0 + (y1 - y0) * t / L) for (x, z), t in zip(axis, tl)]

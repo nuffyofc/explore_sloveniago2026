@@ -66,7 +66,7 @@ export const LIT = '#include <emissivemap_fragment>\ntotalEmissiveRadiance += di
 export function wallMaterial(anisotropy: number, rooms: boolean) {
   const f = facadeTextures(anisotropy), m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   m.onBeforeCompile = (s) => {
-    shared(s); Object.assign(s.uniforms, { uAcc: { value: ACCENT.map((c) => new THREE.Color(c)) }, uFr: { value: FRAME.map((c) => new THREE.Color(c)) }, uWin: { value: Object.keys(LAYER).map((_, i) => { const w = WIN[i]; return w ? new THREE.Vector4(1 - w[0] / 128, 1 - w[1] / 128, w[2] / 128, w[3]) : new THREE.Vector4(); }) }, uF: { value: f.colour }, uFN: { value: f.normal }, uGoneA: gone.a, uGoneB: gone.b });
+    shared(s); Object.assign(s.uniforms, { uAcc: { value: ACCENT.map((c) => new THREE.Color(c)) }, uFr: { value: FRAME.map((c) => new THREE.Color(c)) }, uWin: { value: Object.keys(LAYER).map((_, i) => { const w = WIN[i]; return w ? new THREE.Vector4(1 - w[0] / 128, 1 - w[1] / 128, w[2] / 128, w[3]) : new THREE.Vector4(0, 0, 0, 0); }) }, uF: { value: f.colour }, uFN: { value: f.normal }, uGoneA: gone.a, uGoneB: gone.b });
     s.vertexShader = VERT(s.vertexShader).replace('varying vec3 vG;', 'varying vec3 vG; attribute vec3 wall; varying vec3 vWall; varying vec3 vNw;').replace('#include <begin_vertex>', 'vWall = wall; vNw = normal;\n#include <begin_vertex>');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `${GLSL}
 uniform vec4 uGoneA, uGoneB, uWin[${Object.keys(LAYER).length}]; uniform vec3 uAcc[8], uFr[4]; uniform sampler2DArray uF, uFN; varying vec3 vWall, vNw; vec3 gT, gB; float gMetal = 0.;`)
@@ -88,7 +88,7 @@ if (wn.w > .5) { // blinds and shutters as people leave them, a little different
   float who = hs(floor(vWall.xy) * vec2(1., 1.37) + step(wn.z, inn.x) * 5.3 + floor(vColor.r * 91.) + floor(vColor.b * 57.)), b2 = fract(who * 7.31), fine = smoothstep(.6, .2, fwidth(vWall.y) * 44.);
   float slat = mix(.86, mix(.66, 1., smoothstep(.0, .35, fract(vWall.y * 44.))), fine);
   if (wn.w < 1.5) {
-    float a = who < .36 ? 0. : who < .74 ? .1 + b2 * .6 : who < .92 ? 1. : 0.; a = max(a, step(.5, b2) * step(.4, uNight)); float edge = a > .97 ? 0. : mix(wn.x, wn.y, a);
+    float a = who < .42 ? 0. : who < .9 ? .1 + b2 * .55 : who < .96 ? 1. : 0.; a = max(a, step(.5, b2) * step(.4, uNight)); float edge = a > .97 ? 0. : mix(wn.x, wn.y, a);
     blind = glass * step(.05, a) * smoothstep(-.004, .004, inn.y - edge); own = mix(own, mix(vec3(.78, .76, .71), vec3(.62, .55, .43), step(.8, hs(vColor.rg * 31.))) * slat, blind);
   } else if (who < .2 + .3 * step(.4, uNight)) { // closed: the leaves lie over the glass and leave the wall free
     float open = fn.a * (1. - fn.b); own = mix(own, vec3(1.), open); fn.xy = mix(fn.xy, vec2(.5), open); fn.b = max(fn.b, open); fn.a -= open; blind = glass; own = mix(own, acc * slat, blind);
@@ -99,18 +99,18 @@ float wallPart = fn.b * (1. - fn.a) * (1. - blind); vec3 tint = blind > .5 ? vec
 bool gravel = flat_ && code > .5 && code < 1.5, felt = flat_ && code > 1.5 && code < 2.5;
 vec2 dq = flat_ ? vG.xz * .5 : tile > .5 ? vWall.xy : vec2(dot(vG, normalize(vec3(-N0.z, 0., N0.x) + 1e-5)), vG.y) * .5;
 float layer = tile > .5 ? 5. : gravel ? 3. : felt ? 0. : flat_ ? 6. : 4.;
-vec3 dc = texture(uC, vec3(dq, layer)).rgb, dn = texture(uN, vec3(dq, layer)).rgb; if (tile > .5) dc = mix(vec3(.42), dc, .62); // tiles differ, but not that much
-vec3 col = own * tint * mix(vec3(.8), dc, max(wallPart, .25)) * (tile > .5 ? 1.75 : gravel ? 4.4 : felt ? 5.4 : flat_ ? 1.4 : 1.18);
-float grime = ns(vec2(dot(vG.xz, vec2(1.7)), vG.y * .35)) * .6 + ns(vG.xz * .5 + vG.y) * .4; col *= mix(.86, 1.05, grime);
+vec3 dc = texture(uC, vec3(dq, layer)).rgb, dn = texture(uN, vec3(dq, layer)).rgb; if (gravel || felt) dc = mix(dc, vec3(dot(dc, vec3(.3, .55, .15))), .75); if (tile > .5) dc = mix(vec3(.42), dc, .62); // tiles differ, but not that much
+vec3 col = own * tint * mix(vec3(.8), dc, max(wallPart, .25)) * (tile > .5 ? 1.75 : gravel ? 3.1 : felt ? 3.9 : flat_ ? 1.4 : 1.18);
+float grime = ns(vec2(dot(vG.xz, vec2(1.7)), vG.y * .35)) * .6 + ns(vG.xz * .5 + vG.y) * .4; col *= mix(.86, 1.05, grime); if (gravel || felt) col *= mix(.78, 1.1, ns(vG.xz * .17) * .6 + ns(vG.xz * .6 + 9.) * .4);
 if (!flat_ && tile < .5 && wallPart > .3) { float foot = vG.y - texture2D(uL, (vG.xz - uLo.xy) / uLo.zw).g; col *= mix(.8, 1., smoothstep(-.1, .9, foot + ns(vG.xz * 3.) * .5)); // splashes near the ground
   if (abs(L - ${LAYER.old}.) < .5 || (L > ${LAYER.barred - 1}.5 && L < ${LAYER.portal}.5)) { float worn = ns(vec2(dot(vG.xz, vec2(.9, -.8)), vG.y) * .9) * .55 + ns(vec2(dot(vG.xz, vec2(3.1, -2.7)), vG.y * 3.) ) * .3 + smoothstep(3., .0, foot) * .16; col = mix(col, vec3(.5, .46, .39) * dc, smoothstep(.72, .76, worn) * .7 * wallPart); } } // old plaster comes off
-gNor = vec3((fn.xy * 2. - 1.) * 1.1 + (dn.xy * 2. - 1.) * (tile > .5 ? 1. : .55) * wallPart, 1.); gRough = mix(dn.z, .11, glass);
+gNor = vec3((fn.xy * 2. - 1.) * 1.1 + (dn.xy * 2. - 1.) * (tile > .5 ? 1. : .3) * wallPart, 1.); gRough = mix(dn.z, .11, glass);
 float open = max(N0.y, 0.); gRough = mix(gRough, gRough * .4, uWet * open); col *= 1. - uWet * (.12 + open * .28);
 if (pane) { col = mix(vec3(.2, .27, .27), vec3(.5), step(.95, vWall.y)); gRough = .08; gMetal = .5; }
 if (blind > .02) { float id = hs(floor(vWall.xy) + floor(vNw.xz * 7.) * 13. + floor(vColor.rg * 91.)); gGlow = col * vec3(1., .66, .36) * step(.5, id) * uNight * .42 * blind; }
 if (glass > .02) {
   vec2 cell = floor(vWall.xy); float id = hs(cell + floor(vNw.xz * 7.) * 13. + floor(vColor.rg * 91.));
-  bool shop = (L > 5.5 && L < 6.5) || (L > 9.5 && L < 10.5) || (L > 25.5 && L < 26.5); float on = step(1. - (shop ? .8 : .46), id) * uNight;
+  bool shop = (L > 5.5 && L < 6.5) || (L > 9.5 && L < 10.5) || (L > 25.5 && L < 26.5) || (L > 43.5 && L < 44.5); float on = step(1. - (shop ? .8 : .46), id) * uNight;
   vec3 warm = mix(vec3(1., .62, .3), vec3(.95, .9, .78), step(.72, hs(cell + 4.1)));
   vec3 room = vec3(.3, .27, .24);
   ${rooms ? /* glsl */ `
@@ -146,7 +146,7 @@ if (glass > .02) {
   }` : ''}
   float cur = shop ? 0. : step(abs(fract(vWall.x) - .5) , .5) * step(.55, hs(cell + 7.)) * smoothstep(.02, .0, abs(abs(fract(vWall.x) - .5) - .19) - .055);
   room = mix(room, vec3(.8, .77, .7) * (.55 + .25 * hs(cell + 5.)), cur * .7);
-  gGlow += glass * room * (warm * on * (shop ? 1.5 : 1.15) + uDay * .16);
+  gGlow += glass * room * (warm * on * (shop ? 1.5 : 1.15) + uDay * (shop ? .3 : .16));
   float coat = step(12.5, L) * step(L, 13.5) + step(15.5, L) * step(L, 16.5); // coated office glass mirrors the sky
   gMetal = max(gMetal, glass * coat * .62); gGlow *= 1. - coat * .5; col = mix(col, mix(vec3(.012), vec3(.42, .52, .6), coat), glass);
 }

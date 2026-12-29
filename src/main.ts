@@ -11,7 +11,7 @@ import { env, Rain, Sky } from './sky';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { Taxi } from './taxi';
 import { UI, type SkyState } from './ui';
-import { World } from './world';
+import { along, World } from './world';
 import { Bike } from './bike';
 import { cityOf } from './cities';
 import { EDA } from './landmarks';
@@ -289,20 +289,22 @@ function start(city: City) {
       else { if (cam.fov !== baseFov) { cam.fov = baseFov; cam.updateProjectionMatrix(); } const a = h + lookYaw, r = 3.7 * zoomOut + bike.speed * 0.09, p = Math.min(1.3, Math.max(0.02, 0.2 - lookPitch)), k = settle ? 1 : 1 - Math.exp(-dt * 7), under = scenery.tunnel.inside; chase.set(c.x - Math.sin(a) * r * Math.cos(p), c.y + 1.15 + r * Math.sin(p), c.z + Math.cos(a) * r * Math.cos(p)); cam.position.lerp(chase, k); { const dx = cam.position.x - c.x, dz = cam.position.z - c.z, l = Math.hypot(dx, dz) || 1, f = r * Math.cos(p), q = Math.min(f * 1.15, Math.max(f * 0.85, l)); cam.position.x = c.x + (dx / l) * q; cam.position.z = c.z + (dz / l) * q; } for (let i = 0; i < 9 && !under && (world.insideBuilding(cam.position.x, cam.position.z) || !world.sees(c.x, c.z, cam.position.x, cam.position.z, 0.5)); i++) { cam.position.x += (c.x - cam.position.x) * 0.18; cam.position.z += (c.z - cam.position.z) * 0.18; cam.position.y += 0.08; } cam.position.y = Math.max(cam.position.y, world.floor(cam.position.x, cam.position.z, c.y) + 0.5); aimAt.set(c.x + Math.sin(h) * 1.2, c.y + 1.15, c.z - Math.cos(h) * 1.2); cam.lookAt(aimAt); settle = false; }
       ui.setBike({ target: bike.target, minutes: bike.minutesLeft, first });
     } else {
-      taxi.update(dt); filmPause -= dt; const filming = VIEWS[shot] === 'film' && filmPause <= 0 && !!taxi.track; if (!filming && cam.fov !== baseFov) { cam.fov = baseFov; cam.updateProjectionMatrix(); }
+      taxi.update(dt); filmPause -= dt; const T = taxi.track, tube = !!T && [-14, -7, 0, 6, 12].some((d) => { const p = along(T, Math.max(0, Math.min(T.length, taxi.s + d))), q = world.runAt(p.x, p.z, p.y); return !!q && !q.u.open; }); // in a tunnel only the camera behind the car has room
+      const filming = VIEWS[shot] === 'film' && filmPause <= 0 && !!taxi.track && !tube; if (!filming && cam.fov !== baseFov) { cam.fov = baseFov; cam.updateProjectionMatrix(); }
       const c = taxi.car.position, h = taxi.heading;
       if (!drags.size && (idleLook += dt) > 3.5) { const a = Math.atan2(Math.sin(lookYaw), Math.cos(lookYaw)), k = Math.exp(-dt * 1.2); lookYaw = a * k; lookPitch = -0.04 + (lookPitch + 0.04) * k; } // the view eases forward again by itself
       if (inside) { cam.position.set(c.x + Math.sin(h) * 0.15, c.y + 1.5, c.z - Math.cos(h) * 0.15); settle = true; cam.rotation.set(lookPitch + taxi.car.rotation.x * 0.6, -(h + lookYaw), 0); }
       else if (filming) { film.update(dt, taxi, cam); const f = film.fov * (cam.aspect < 0.8 ? 1.35 : 1); if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); } settle = true; }
       else {
-        const top = shot === 3, a = h + lookYaw, r = [9, 6.8, 8.5, 34][shot] * zoomOut, p = Math.min(1.45, Math.max(0.05, [0.22, 0.2, 0.24, 1.1][shot] - lookPitch - 0.04)), k = settle ? 1 : 1 - Math.exp(-dt * (top ? 3 : 5.5) * taxi.boost);
+        const top = shot === 3 && !tube, a = h + lookYaw, r = tube ? 7 : [9, 6.8, 8.5, 34][shot] * zoomOut, p = tube ? 0.14 : Math.min(1.45, Math.max(0.05, [0.22, 0.2, 0.24, 1.1][shot] - lookPitch - 0.04)), k = settle ? 1 : 1 - Math.exp(-dt * (top ? 3 : 5.5) * taxi.boost);
         chase.set(c.x - Math.sin(a) * r * Math.cos(p), c.y + 1.3 + r * Math.sin(p), c.z + Math.cos(a) * r * Math.cos(p));
         const wasX = cam.position.x, wasY = cam.position.y, wasZ = cam.position.z; chase.set(wasX + (chase.x - wasX) * k, wasY + (chase.y - wasY) * k, wasZ + (chase.z - wasZ) * k);
         // keep an even distance, whatever the speed
         const dx = chase.x - c.x, dz = chase.z - c.z, l = Math.hypot(dx, dz) || 1, flat = r * Math.cos(p); if (Math.abs(l - flat) > flat * 0.18) { const q = l > flat ? flat * 1.18 : flat * 0.82; chase.x = c.x + (dx / l) * q; chase.z = c.z + (dz / l) * q; }
         // never inside a house: come closer until the car is in sight
-        for (let i = 0; i < 9 && !top && (world.insideBuilding(chase.x, chase.z) || !world.sees(c.x, c.z, chase.x, chase.z, 1)); i++) { chase.x += (c.x - chase.x) * 0.16; chase.z += (c.z - chase.z) * 0.16; chase.y += 0.25; }
-        chase.y = Math.max(chase.y, world.ground(chase.x, chase.z) + 0.7); cam.position.copy(chase); aimAt.set(c.x + Math.sin(h) * 2.2, c.y + 1.3, c.z - Math.cos(h) * 2.2); cam.lookAt(aimAt); settle = false;
+        for (let i = 0; i < 9 && !top && !tube && (world.insideBuilding(chase.x, chase.z) || !world.sees(c.x, c.z, chase.x, chase.z, 1)); i++) { chase.x += (c.x - chase.x) * 0.16; chase.z += (c.z - chase.z) * 0.16; chase.y += 0.25; }
+        if (tube) { [chase.x, chase.z] = world.slide(c.x, c.z, chase.x - c.x, chase.z - c.z, 0.5, c.y); const q = world.runAt(chase.x, chase.z, c.y), y = world.floor(chase.x, chase.z, c.y); chase.y = Math.max(y + 0.7, q && !q.u.open ? Math.min(chase.y, y + q.u.h + (q.u.vault ? 1.2 : -0.5)) : Math.min(chase.y, c.y + 4)); }
+        else chase.y = Math.max(chase.y, world.ground(chase.x, chase.z) + 0.7); cam.position.copy(chase); aimAt.set(c.x + Math.sin(h) * 2.2, c.y + 1.3, c.z - Math.cos(h) * 2.2); cam.lookAt(aimAt); settle = false;
       }
       if (taxi.arrived) {
         const p = taxi.target!;

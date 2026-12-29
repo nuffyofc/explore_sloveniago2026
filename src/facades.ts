@@ -2,14 +2,14 @@ import * as THREE from 'three';
 
 /** Drawn (not photographed) wall patterns. One 128 px tile = one window bay, one floor. */
 export const LAYER = { house: 0, block: 1, office: 2, industrial: 3, plain: 4, church: 5, shop: 6, tiles: 7, civic: 8, glass: 9, vitrine: 10, brick: 11, ashlar: 12, frit: 13, screen: 14, ribs: 15, curtain: 16, old: 17, noble: 18, arcade: 19, villa: 20, piano: 21, upper: 22, attic: 23, quoin: 24, garden: 25, bottega: 26, dentil: 27,
-  french: 28, ribbon: 29, small: 30, stair: 31, entry: 32, garage: 33, modern: 34, panel: 35, cellar: 36, barred: 37, olddoor: 38, portal: 39, clad: 40, gate: 41, seam: 42 } as const;
+  french: 28, ribbon: 29, small: 30, stair: 31, entry: 32, garage: 33, modern: 34, panel: 35, cellar: 36, barred: 37, olddoor: 38, portal: 39, clad: 40, gate: 41, seam: 42, framed: 43, shopdoor: 44 } as const;
 /** Added to a layer: which paint its shutters, doors and panels have (0 to 7) and its window frames (0 white, 1 brown, 2 dark, 3 aluminium). */
 export const paint = (accent: number, frame = 0) => (accent + frame * 8) / 64;
 export const ACCENT = ['#7b8a7e', '#6b4a33', '#3c5a45', '#e9e7e1', '#4a4d50', '#a8553c', '#c9a24e', '#5f7688'], FRAME = ['#f3f1ec', '#5a3b26', '#35383a', '#b4b8b9'];
 /** Added to LAYER.plain: a surface that needs no picture of its own. */
 export const GRAVEL = 1 / 64, BITUMEN = 2 / 64, BARS = 3 / 64, PANE = 4 / 64;
 /** Windows with a blind (1) or hinged shutters (2) that people open and close: top and bottom of the glass, where a second window starts, kind. Pixels of the 128 tile. */
-export const WIN: Partial<Record<number, [number, number, number, number]>> = { 0: [33, 92, 128, 2], 1: [30, 90, 60, 1], 17: [32, 90, 128, 2], 18: [28, 102, 128, 2], 20: [30, 90, 128, 1], 28: [32, 90, 62, 1], 29: [28, 86, 64, 1], 34: [22, 118, 64, 1] };
+export const WIN: Partial<Record<number, [number, number, number, number]>> = { 0: [33, 92, 128, 2], 1: [30, 90, 60, 1], 17: [32, 90, 128, 2], 18: [28, 102, 128, 2], 20: [30, 90, 128, 1], 28: [32, 90, 62, 1], 29: [28, 86, 64, 1], 34: [22, 118, 64, 1], 43: [33, 89, 128, 1] };
 const S = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 256 : 512, K = S / 128;
 
 /** Draws colour and height side by side. Glass is remembered separately so it can reflect and show rooms. */
@@ -47,7 +47,9 @@ function draw(layer: number, c: CanvasRenderingContext2D, h: CanvasRenderingCont
       for (const [g, col] of [[c, '#8a9aa2'], [h, 'rgb(74,74,74)'], [m, '#fff']] as const) { g.beginPath(); g.arc(64 * K, 30 * K, 14 * K, Math.PI, 0); g.fillStyle = col; g.fill(); }
       box('#cfc8b9', 63, 16, 2, 78, -1); for (let y = 38; y < 92; y += 11) box('#cfc8b9', 50, y, 28, 1.4, -1); break;
     case LAYER.shop:
-      as('a', () => box('#fff', 0, 0, 128, 26, 4)); shade(0, 26, 128, 7, 0.5); as('f', () => { box('#fff', 0, 28, 128, 92, 1); glass(3, 32, 58, 86); glass(68, 32, 57, 86); shade(3, 32, 122, 8, 0.4); }); as('o', () => box('#77766f', 0, 118, 128, 10, 1)); break;
+      as('a', () => box('#fff', 0, 0, 128, 26, 4)); shade(0, 26, 128, 7, 0.5); as('f', () => { box('#fff', 0, 28, 128, 92, 1); glass(3, 32, 58, 70); glass(68, 32, 57, 70); shade(3, 32, 122, 8, 0.4); }); as('o', () => { box('#cfc9be', 0, 103, 128, 25, 2); box('#e4dfd5', 0, 101, 128, 3, 4); shade(0, 104, 128, 2, 0.3); }); break;
+    case LAYER.shopdoor: // the same front with its way in: a glazed double door between stone piers, a step, a letter slot
+      as('a', () => box('#fff', 0, 0, 128, 26, 4)); shade(0, 26, 128, 7, 0.5); as('o', () => box('#cfc9be', 0, 28, 128, 100, 2)); as('f', () => { box('#fff', 30, 30, 68, 94, 0); glass(33, 33, 62, 14); for (const x of [34, 66]) { glass(x, 51, 28, 58); box('#d8d8d8', x, 111, 28, 11, -1); } box('#8d9092', 60, 76, 1.8, 18, 3); box('#8d9092', 66.4, 76, 1.8, 18, 3); }); shade(30, 30, 68, 6, 0.4); as('o', () => { box('#b6b1a7', 24, 123, 80, 5, 4); box('#e9e6df', 106, 58, 13, 17, 3); box('#6d7174', 108, 61, 9, 1.6, 3); box('#6d7174', 108, 65, 9, 1.6, 3); }); break;
     case LAYER.glass: case LAYER.vitrine: glass(0, 0, 128, 128); break;
     case LAYER.brick: // one square metre: 4 bricks by 12 courses
       box('#fff', 0, 0, 128, 128, 0);
@@ -99,6 +101,7 @@ function draw(layer: number, c: CanvasRenderingContext2D, h: CanvasRenderingCont
     case LAYER.panel: for (let x = 0; x < 128; x += 64) { box('#8c8c8c', x, 0, 1.6, 128, -2); } box('#8c8c8c', 0, 0, 128, 1.6, -2); break;
     case LAYER.cellar: as('o', () => { box('#b5b1a8', 0, 0, 128, 128, 0); box('#cbc7bd', 0, 0, 128, 8, 2); for (let i = 0; i < 90; i++) box(i % 2 ? '#a5a198' : '#c2beb4', (i * 37) % 126, 10 + ((i * 53) % 112), 2, 3, 0); }); as('f', () => { box('#d8d8d8', 46, 34, 36, 46, -3); glass(48, 37, 32, 40); }); as('o', () => { for (const x of [55, 63, 71]) box('#4c4f50', x, 34, 1.6, 46, 0); }); shade(46, 34, 36, 7, 0.4); break;
     case LAYER.barred: as('o', () => box('#d6cfc0', 42, 28, 44, 66, 1)); window_(47, 33, 34, 56, [17]); as('o', () => { for (let x = 51; x < 80; x += 6.4) box('#33302c', x, 32, 1.3, 58, 2); for (const y of [46, 61, 76]) box('#33302c', 47, y, 34, 1.3, 2); }); break;
+    case LAYER.framed: as('o', () => box('#dcd5c6', 40, 27, 48, 67, 1)); window_(46, 32, 36, 58, [18], 19); break;
     case LAYER.olddoor: as('o', () => box('#d3ccbd', 36, 20, 56, 108, 2)); as('a', () => { box('#fff', 42, 26, 44, 102, -3); for (const x of [45, 66]) for (const [y, d] of [[46, 34], [86, 34]]) { box('#a8a8a8', x, y, 17, d, -4); box('#f4f4f4', x + 2.4, y + 2.4, 12.2, d - 4.8, -2); } box('#9a9a9a', 63.4, 42, 1.2, 86, -4); }); as('f', () => glass(45, 29, 38, 12)); as('o', () => { box('#c8a55a', 66, 82, 2.4, 6, 1); box('#c4bdae', 32, 122, 64, 6, 4); }); shade(42, 26, 44, 5, 0.45); break;
     case LAYER.portal: // arched gateway to the yard
       as('o', () => { round('#d3ccbd', 64, 54, 52, 2); box('#d3ccbd', 12, 54, 104, 74, 2); poly('#ddd6c7', [[57, 0], [71, 0], [69, 12], [59, 12]], 3); }); as('a', () => { round('#fff', 64, 54, 43, -3); box('#fff', 21, 54, 86, 74, -3); for (let x = 26; x < 106; x += 7.2) box('#b4b4b4', x, 20, 1.2, 108, -4); }); as('o', () => { box('#3a352f', 63.3, 12, 1.6, 116, -5); }); for (let i = 0; i < 1; i++) shade(21, 50, 86, 4, 0.15); break;

@@ -134,7 +134,7 @@ function townHall(b: Builder, g: number) {
   F.b.quad(F.p(0, g + 0.03, 0.4), F.p(F.L, g + 0.03, 0.4), F.p(F.L, g - 0.5, 0.4), F.p(0, g - 0.5, 0.4), [F.p(0, 0, 1)[0] - F.A[0], 0, F.p(0, 0, 1)[2] - F.A[1]], 1, 1, LAYER.plain, '#a9a49a');
   const I = new Side(b, F.xz(0, -4.4), F.xz(F.L, -4.4), [52, -115]); I.band(0, F.L, g - 0.4, g + 4.5, I.bays(0, F.L, n, 2.1), g + 0.75, g + 3.5, { wall: '#cfc3aa', frame: '#4b4038', cross: [0.7], bars: 2 });
   F.box(0, F.L, g + A - 0.12, g + A + 0.12, 0, 0.16, rim);
-  // three tall openings behind four stone pilasters, balcony, flags
+  // three tall openings behind four stone pilasters, balcony
   const p0 = 11 * s, p1 = 14 * s, ph = g + A + 3 * H - 0.5;
   for (const f of floors) { const y = g + A + f * H; if (f < 3) { row(F, 0, p0, 11, y); row(F, p1, F.L, 11, y); } else row(F, 0, F.L, n, y); }
   slabs(F, 0, p0, s / 3); slabs(F, p1, F.L, s / 3);
@@ -142,7 +142,6 @@ function townHall(b: Builder, g: number) {
   const ps = (ph - g - A) / 3; for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) { const y = g + A + k * ps; F.pane(p0 + i * s, p0 + (i + 1) * s, y, y + ps, -1, LAYER.curtain, 2, 1, i * 3 + k); F.box(p0 + i * s, p0 + (i + 1) * s, y + ps - 0.3, y + ps + 0.08, -1, -0.8, '#3a3f40'); }
   for (let i = 0; i <= 3; i++) { const a = p0 + i * s; F.box(a - 0.48, a + 0.48, g + A, ph + 0.35, -0.9, 0.55, stone, LAYER.ashlar, 1.5); F.box(a - 0.62, a + 0.62, ph + 0.05, ph + 0.4, -0.2, 0.68, '#cfc7b6'); }
   F.box(p0 - 0.9, p1 + 0.9, g + A - 0.3, g + A, 0, 1.7, '#cfc7b6'); for (let a = p0 - 0.8; a <= p1 + 0.8; a += 0.28) F.box(a - 0.02, a + 0.02, g + A, g + A + 1, 1.58, 1.62, '#2f3536'); F.box(p0 - 0.85, p1 + 0.85, g + A + 1, g + A + 1.07, 1.55, 1.65, '#2f3536');
-  [['#fff', '#2458a6', '#c8262c'], ['#2458a6', '#2458a6', '#2458a6'], ['#c8262c', '#fff', '#2e7d46']].forEach((c, i) => { const a = p0 + (i + 0.5) * s; bar(b, F.p(a, g + A + 0.9, 1.6), F.p(a, g + A + 4.4, 3), 0.035, '#d9d9d6', 5); c.forEach((q, k) => { const y = g + A + 4.2 - k * 0.62; for (const d of [1, -1]) F.face(a - 0.02 - 0.85, a - 0.02, y - 0.62, y, 2.92 - k * 0.24 + d * 0.004, q, LAYER.plain, 1, d); }); });
   // back, over a base of the same stone
   B.band(0, B.L, g - 0.6, g + A, B.bays(0, B.L, n, 1.5), g + 1.2, g + 3.6, { wall: stone, layer: LAYER.ashlar, tile: 1.5, rim, cross: [0.7] }); for (const f of floors) row(B, 0, B.L, n, g + A + f * H); slabs(B, 0, B.L, s / 3); B.box(0, B.L, g + A - 0.12, g + A + 0.12, 0, 0.16, rim);
   // short ends: a window either side of a stone balcony on each floor, two ways into the arcade below
@@ -481,7 +480,7 @@ function castle(b: Builder, w: World) {
   K.forEach((q, i) => { const r = K[(i + 1) % K.length], S = new Side(b, q, r, c), n = Math.max(1, Math.floor(S.L / 4.6)); S.face(0, S.L, 90, 99.6, 0, stone, LAYER.ashlar, 2.4); S.band(0, S.L, 99.6, top, S.bays(0, S.L, n, 1.3), 101, 103.2, { wall: stone, layer: LAYER.ashlar, tile: 2.4, rim: pale, arch: true, frame: '#3a332b', bars: 1 }); S.box(0, S.L, top - 0.35, top, 0, 0.22, pale);
     const A = [q[0], top + 0.9, q[1]], B = [r[0], top + 0.9, r[1]], a = I[i], d = I[(i + 1) % I.length], C = [d[0], top + 3.4, d[1]], D = [a[0], top + 3.4, a[1]], N = new THREE.Vector3(B[0] - A[0], 0, B[2] - A[2]).cross(new THREE.Vector3(D[0] - A[0], 2.5, D[2] - A[2])).normalize(); if (N.y < 0) N.negate(); b.quad(A, B, C, D, N.toArray(), S.L / 2, 4, LAYER.tiles, tile);
     const J = new Side(b, a, d, c); J.face(0, J.L, g - 1, top + 3.4, 0, pale, LAYER.ashlar, 2.4, -1); for (let e = 1.6; e < J.L - 1; e += 3.2) for (const y of [g + 1, g + 6]) J.face(e - 0.55, e + 0.55, y, y + 1.9, -0.03, '#2a241e', LAYER.plain, 1, -1); });
-  teeth(K, top); tower(-1649, 1279, 7.4, 110, 2.6); const [fx, fz] = [-1649, 1279]; tube(b, fx, fz, 112, 120, 0.07, '#dfe2e2', 6); ['#1f8f4d', '#f4f4f0', '#c8323a'].forEach((k, i) => b.box(fx + 0.45 + i * 0.75, 118.4, fz, 0.375, 119.8, 0.015, 0, k));
+  teeth(K, top); tower(-1649, 1279, 7.4, 110, 2.6);
 }
 
 // ---------- Park: stone frame, green bubble glass, bronze screen at the corner ----------
